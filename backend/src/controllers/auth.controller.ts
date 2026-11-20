@@ -1,0 +1,124 @@
+import bcrypt from "bcryptjs";
+import { ApiError } from "../utils/api-error";
+import { asyncHandler } from "../utils/async-handler";
+import { signAccessToken, signRefreshToken, verifyRefreshToken } from "../utils/jwt";
+import { Mechanic } from "../models/Mechanic";
+import { User } from "../models/User";
+
+function buildAuthResponse(user: { _id: unknown; name: string; email: string; phone: string; role: string }) {
+  const payload = { id: String(user._id), role: user.role as "customer" | "mechanic" | "admin" };
+  return {
+    accessToken: signAccessToken(payload),
+    refreshToken: signRefreshToken(payload),
+  };
+}
+
+function sanitizeUser(user: { _id: unknown; name: string; email: string; phone: string; role: string; status?: string }) {
+  return {
+    id: String(user._id),
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    role: user.role,
+    status: user.status,
+  };
+}
+
+export const register = asyncHandler(async (req, res) => {
+  const { name, email, password, phone, role, serviceCategories } = req.body;
+  const existing = await User.exists({ email });
+
+  if (existing) {
+    throw new ApiError(409, "Email is already registered");
+  }
+
+  const passwordHash = await bcrypt.hash(password, 12);
+  const user = await User.create({ name, email, passwordHash, phone, role });
+  const tokens = buildAuthResponse(user);
+  user.refreshTokens = [tokens.refreshToken];
+  await user.save();
+
+  if (role === "mechanic") {
+    await Mechanic.create({
+      user: user._id,
+      businessName: `${name} Roadside Care`,
+      serviceCategories: serviceCategories?.length ? serviceCategories : ["Breakdown Repair", "Battery Jump Start"],
+      verificationDocuments: [],
+      availability: false,
+    });
+  }
+
+  res.status(201).json({
+    success: true,
+    user: sanitizeUser(user),
+    ...tokens,
+  });
+});
+
+export const login = asyncHandler(async (req, res) => {
+  const { email, password } = req.body;
+  const user = await User.findOne({ email }).select("+passwordHash +refreshTokens");
+
+  if (!user) {
+    throw new ApiError(401, "Invalid email or password");
+  }
+
+  const isValid = await bcrypt.compare(password, user.passwordHash);
+
+  if (!isValid) {
+    throw new ApiError(401, "Invalid email or password");
+  }
+
+  const tokens = buildAuthResponse(user);
+  user.refreshTokens = [...(user.refreshTokens ?? []).slice(-4), tokens.refreshToken];
+  await user.save();
+
+  res.json({
+    success: true,
+    user: sanitizeUser(user),
+    ...tokens,
+  });
+});
+
+export const refresh = asyncHandler(async (req, res) => {
+  const { refreshToken } = req.body;
+  const payload = verifyRefreshToken(refreshToken);
+  const user = await User.findById(payload.id).select("+refreshTokens");
+
+  if (!user || !user.refreshTokens?.includes(refreshToken)) {
+    throw new ApiError(401, "Invalid refresh token");
+  }
+
+  const tokens = buildAuthResponse(user);
+  user.refreshTokens = [...user.refreshTokens.filter((token) => token !== refreshToken).slice(-4), tokens.refreshToken];
+  await user.save();
+
+  res.json({ success: true, ...tokens });
+});
+
+export const logout = asyncHandler(async (req, res) => {
+  const { refreshToken } = req.body;
+
+  if (refreshToken) {
+    await User.findByIdAndUpdate(req.user?.id, { $pull: { refreshTokens: refreshToken } });
+  }
+
+  res.json({ success: true, message: "Logged out successfully" });
+});
+
+export const forgotPassword = asyncHandler(async (_req, res) => {
+  res.json({
+    success: true,
+    message: "If the account exists, password reset instructions will be sent.",
+  });
+});
+
+export const profile = asyncHandler(async (req, res) => {
+  const user = await User.findById(req.user?.id).select("-refreshTokens");
+
+  if (!user) {
+    throw new ApiError(404, "User not found");
+  }
+
+  res.json({ success: true, user: sanitizeUser(user) });
+});

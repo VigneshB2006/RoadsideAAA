@@ -1,0 +1,127 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Menu, ShieldCheck, X } from "lucide-react";
+import * as React from "react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { ThemeToggle } from "./theme-toggle";
+
+import { LogOut, User as UserIcon } from "lucide-react";
+import { useAuth } from "@/lib/auth-context";
+import { Badge } from "@/components/ui/badge";
+
+const navItems = [
+  { href: "/", label: "Home" },
+  { href: "/booking", label: "Book" },
+  { href: "/tracking", label: "Track" },
+  { href: "/dashboard/customer", label: "Customer" },
+  { href: "/dashboard/mechanic", label: "Mechanic" },
+  { href: "/dashboard/admin", label: "Admin" },
+];
+
+export function SiteNav() {
+  const pathname = usePathname();
+  const [open, setOpen] = React.useState(false);
+  const { user, logout } = useAuth();
+
+  React.useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
+
+  return (
+    <header className="sticky top-0 z-40 border-b bg-background/86 backdrop-blur-xl">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+        <Link href="/" className="flex items-center gap-2 font-semibold" aria-label="Roadside AAA home">
+          <span className="grid h-9 w-9 place-items-center rounded-lg bg-primary text-white shadow-lg shadow-blue-500/20">
+            <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <span className="text-base tracking-normal">Roadside AAA</span>
+        </Link>
+
+        <nav className="hidden items-center gap-1 lg:flex" aria-label="Primary navigation">
+          {navItems.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={cn(
+                "rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground",
+                pathname === item.href && "bg-muted text-foreground",
+              )}
+            >
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+
+        <div className="hidden items-center gap-2 lg:flex">
+          <ThemeToggle />
+          {user ? (
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 rounded-lg border bg-muted/50 px-3 py-1.5 text-xs font-semibold text-foreground">
+                <UserIcon className="h-3.5 w-3.5 text-primary" />
+                <span>{user.name}</span>
+                <Badge variant="blue" className="ml-1 text-[10px] uppercase">
+                  {user.role}
+                </Badge>
+              </div>
+              <Button variant="outline" size="sm" onClick={logout} title="Logout">
+                <LogOut className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                Logout
+              </Button>
+            </div>
+          ) : (
+            <Button asChild variant="outline">
+              <Link href="/auth">Sign in</Link>
+            </Button>
+          )}
+          <Button asChild>
+            <Link href="/booking">Get Help Now</Link>
+          </Button>
+        </div>
+
+        <div className="flex items-center gap-1 lg:hidden">
+          <ThemeToggle />
+          <Button variant="ghost" size="icon" aria-label="Open navigation" title="Open navigation" onClick={() => setOpen((value) => !value)}>
+            {open ? <X className="h-5 w-5" aria-hidden="true" /> : <Menu className="h-5 w-5" aria-hidden="true" />}
+          </Button>
+        </div>
+      </div>
+
+      {open ? (
+        <div className="border-t bg-background px-4 py-4 lg:hidden">
+          <div className="grid gap-1">
+            {navItems.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={cn(
+                  "rounded-lg px-3 py-3 text-sm font-medium text-muted-foreground",
+                  pathname === item.href && "bg-muted text-foreground",
+                )}
+              >
+                {item.label}
+              </Link>
+            ))}
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            {user ? (
+              <Button variant="outline" onClick={logout}>
+                <LogOut className="mr-1 h-4 w-4" />
+                Logout
+              </Button>
+            ) : (
+              <Button asChild variant="outline">
+                <Link href="/auth">Sign in</Link>
+              </Button>
+            )}
+            <Button asChild>
+              <Link href="/booking">Get help</Link>
+            </Button>
+          </div>
+        </div>
+      ) : null}
+    </header>
+  );
+}

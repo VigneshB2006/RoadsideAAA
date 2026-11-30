@@ -1,22 +1,38 @@
 import { z } from "zod";
 
-const roleSchema = z.enum(["customer", "mechanic", "admin"]);
+const registrationRoleSchema = z.enum(["customer", "mechanic"]);
+const phoneNumberSchema = z.string().regex(/^\+[1-9]\d{7,14}$/, "Enter a valid phone number with country code");
 
 export const registerSchema = z.object({
   body: z.object({
-    name: z.string().min(2),
-    email: z.string().email(),
+    name: z.string().trim().min(2),
     password: z.string().min(8),
-    phone: z.string().min(8),
-    role: roleSchema.default("customer"),
+    verificationToken: z.string().min(32).max(128),
+    role: registrationRoleSchema.default("customer"),
     serviceCategories: z.array(z.string()).optional(),
   }),
 });
 
 export const loginSchema = z.object({
   body: z.object({
-    email: z.string().email(),
+    email: z.string().email().optional(),
+    phone: phoneNumberSchema.optional(),
     password: z.string().min(8),
+  }).refine(({ email, phone }) => Boolean(email) !== Boolean(phone), {
+    message: "Provide either email or mobile number",
+  }),
+});
+
+export const otpRequestSchema = z.object({
+  body: z.object({
+    phone: phoneNumberSchema,
+  }),
+});
+
+export const otpVerifySchema = z.object({
+  body: z.object({
+    phone: phoneNumberSchema,
+    otp: z.string().regex(/^\d{6}$/, "OTP must be six digits"),
   }),
 });
 

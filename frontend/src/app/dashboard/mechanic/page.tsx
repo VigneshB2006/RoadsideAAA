@@ -51,7 +51,7 @@ type BackendBooking = {
   customer?: {
     _id: string;
     name: string;
-    email: string;
+    email?: string | null;
     phone: string;
   };
   vehicle?: {
@@ -71,6 +71,7 @@ type MechanicProfileData = {
   _id: string;
   businessName: string;
   availability: boolean;
+  verificationStatus: "pending" | "verified" | "rejected";
   ratingAverage: number;
   ratingCount: number;
   completedJobs: number;
@@ -82,7 +83,6 @@ export default function MechanicDashboardPage() {
   const [notification, setNotification] = React.useState<string | null>(null);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
   const [actionBookingId, setActionBookingId] = React.useState<string | null>(null);
-  const [rejectedIds, setRejectedIds] = React.useState<string[]>([]);
   const [isTogglingStatus, setIsTogglingStatus] = React.useState(false);
 
   const triggerNotification = (msg: string) => {
@@ -94,22 +94,17 @@ export default function MechanicDashboardPage() {
   const {
     data: mechanicProfile,
     refetch: refetchProfile,
+    isLoading: isLoadingProfile,
+    isError: isProfileError,
   } = useQuery({
     queryKey: ["mechanic-profile"],
     queryFn: async () => {
-      try {
-        const { data } = await api.get("/mechanics/me");
-        if (data.success && data.mechanic) {
-          return data.mechanic as MechanicProfileData;
-        }
-      } catch (err) {
-        console.warn("Error fetching mechanic profile", err);
-      }
-      return null;
+      const { data } = await api.get("/mechanics/me");
+      return data.mechanic as MechanicProfileData;
     },
   });
 
-  const isOnline = mechanicProfile?.availability ?? true;
+  const isOnline = mechanicProfile?.availability ?? false;
 
   // Toggle Online / Offline Status (PUT /api/mechanics/status)
   const handleToggleStatus = async (checked: boolean) => {
@@ -147,7 +142,7 @@ export default function MechanicDashboardPage() {
 
   // Filter Bookings into Queues
   const incomingRequests = bookings.filter(
-    (b) => b.status === "Requested" && !rejectedIds.includes(b._id)
+    (b) => b.status === "Requested"
   );
 
   const activeJobs = bookings.filter((b) =>
@@ -254,9 +249,22 @@ export default function MechanicDashboardPage() {
   };
 
   // Reject Booking
-  const handleRejectJob = (bookingId: string) => {
-    setRejectedIds((prev) => [...prev, bookingId]);
-    triggerNotification("Job request removed from your queue.");
+  const handleRejectJob = async (bookingId: string) => {
+    setErrorMsg(null);
+    setActionBookingId(bookingId);
+    try {
+      await api.post(`/booking/${bookingId}/reject`);
+      triggerNotification("Job request rejected and removed from your queue.");
+      refetchBookings();
+    } catch (err: unknown) {
+      if (axios.isAxiosError(err)) {
+        setErrorMsg((err.response?.data as { message?: string })?.message || "Could not reject this request.");
+      } else {
+        setErrorMsg("Could not reject this request. Please try again.");
+      }
+    } finally {
+      setActionBookingId(null);
+    }
   };
 
   // Advance Job Status
@@ -316,9 +324,22 @@ export default function MechanicDashboardPage() {
             <span>{errorMsg}</span>
           </div>
         ) : null}
+        {isLoadingProfile ? (
+          <div className="mb-6 rounded-lg border p-4 text-sm text-muted-foreground">Loading your mechanic profile...</div>
+        ) : isProfileError ? (
+          <div role="alert" className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-400/30 dark:bg-red-400/10 dark:text-red-200">
+            Unable to load your mechanic profile. Please refresh or contact support.
+          </div>
+        ) : mechanicProfile?.verificationStatus !== "verified" ? (
+          <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-200">
+            {mechanicProfile?.verificationStatus === "rejected"
+              ? "Your mechanic account was rejected. Contact support for next steps."
+              : "Your mechanic account is awaiting admin verification. You cannot receive requests until it is approved."}
+          </div>
+        ) : null}
 
         {/* Top Metric Cards */}
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
+        <div id="earnings" className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
           <MetricCard
             label="Pending Requests"
             value={String(incomingRequests.length)}
@@ -355,7 +376,7 @@ export default function MechanicDashboardPage() {
           {/* Left Column: Online Status & Incoming Queue */}
           <aside className="space-y-6">
             {/* Availability Toggle */}
-            <Card className={isOnline ? "border-green-200 dark:border-green-400/30" : "border-red-200 dark:border-red-400/30"}>
+            <Card id="availability" className={isOnline ? "border-green-200 dark:border-green-400/30" : "border-red-200 dark:border-red-400/30"}>
               <CardHeader className="flex-row items-center justify-between">
                 <div>
                   <CardTitle className="flex items-center gap-2">
@@ -365,7 +386,7 @@ export default function MechanicDashboardPage() {
                 </div>
                 <Switch
                   checked={isOnline}
-                  disabled={isTogglingStatus}
+                  disabled={isTogglingStatus || mechanicProfile?.verificationStatus !== "verified"}
                   onCheckedChange={handleToggleStatus}
                   aria-label="Toggle availability"
                 />
@@ -388,7 +409,7 @@ export default function MechanicDashboardPage() {
             ) : null}
 
             {/* Incoming Requests Queue */}
-            <Card>
+            <Card id="requests">
               <CardHeader className="flex-row items-center justify-between">
                 <div>
                   <CardTitle className="flex items-center gap-2">
@@ -495,7 +516,7 @@ export default function MechanicDashboardPage() {
           {/* Right Column: Active Job & Status Stepper */}
           <div className="space-y-6">
             {/* Active Job Card */}
-            <Card className="border-blue-200 bg-card shadow-lg dark:border-blue-400/30">
+            <Card id="jobs" className="border-blue-200 bg-card shadow-lg dark:border-blue-400/30">
               <CardHeader className="flex-row items-center justify-between">
                 <div>
                   <Badge variant="blue">Active Job</Badge>
@@ -610,7 +631,7 @@ export default function MechanicDashboardPage() {
             />
 
             {/* Completed Job History */}
-            <Card>
+            <Card id="history">
               <CardHeader className="flex-row items-center justify-between">
                 <div>
                   <CardTitle>Job History</CardTitle>

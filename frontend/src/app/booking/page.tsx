@@ -57,7 +57,7 @@ type BackendMechanic = {
   user?: {
     _id: string;
     name: string;
-    email: string;
+    email?: string | null;
     phone: string;
   };
 };

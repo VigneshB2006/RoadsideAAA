@@ -145,7 +145,7 @@ export default function CustomerDashboardPage() {
 
         <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_340px]">
           <div className="space-y-6">
-            <Card>
+            <Card id="vehicles">
               <CardHeader className="flex-row items-center justify-between">
                 <div>
                   <CardTitle>Saved Vehicles</CardTitle>
@@ -247,7 +247,7 @@ export default function CustomerDashboardPage() {
               </CardContent>
             </Card>
 
-            <Card>
+            <Card id="bookings">
               <CardHeader>
                 <CardTitle>Recent Service Requests</CardTitle>
                 <CardDescription>Live timeline and archive of your roadside requests.</CardDescription>

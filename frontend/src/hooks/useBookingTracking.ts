@@ -23,7 +23,7 @@ export type TrackedBooking = {
   customer?: {
     _id: string;
     name: string;
-    email: string;
+    email?: string | null;
     phone: string;
   };
   mechanic?: {
@@ -33,7 +33,7 @@ export type TrackedBooking = {
     user?: {
       name?: string;
       phone?: string;
-      email?: string;
+      email?: string | null;
     };
   };
   vehicle?: {

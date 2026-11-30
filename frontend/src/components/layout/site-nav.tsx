@@ -11,20 +11,35 @@ import { ThemeToggle } from "./theme-toggle";
 import { LogOut, User as UserIcon } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { Badge } from "@/components/ui/badge";
+import type { UserRole } from "@/types";
 
-const navItems = [
+const guestNavItems = [
   { href: "/", label: "Home" },
   { href: "/booking", label: "Book" },
   { href: "/tracking", label: "Track" },
-  { href: "/dashboard/customer", label: "Customer" },
-  { href: "/dashboard/mechanic", label: "Mechanic" },
-  { href: "/dashboard/admin", label: "Admin" },
 ];
+
+const navigationByRole: Record<UserRole, { href: string; label: string }[]> = {
+  customer: [
+    ...guestNavItems,
+    { href: "/dashboard/customer", label: "Customer dashboard" },
+  ],
+  mechanic: [
+    { href: "/", label: "Home" },
+    { href: "/dashboard/mechanic", label: "Mechanic dashboard" },
+  ],
+  admin: [
+    { href: "/", label: "Home" },
+    { href: "/dashboard/admin", label: "Admin dashboard" },
+  ],
+};
 
 export function SiteNav() {
   const pathname = usePathname();
   const [open, setOpen] = React.useState(false);
   const { user, logout } = useAuth();
+  const navItems = user ? navigationByRole[user.role] : guestNavItems;
+  const canBookAssistance = !user || user.role === "customer";
 
   React.useEffect(() => {
     setOpen(false);
@@ -76,9 +91,11 @@ export function SiteNav() {
               <Link href="/auth">Sign in</Link>
             </Button>
           )}
-          <Button asChild>
-            <Link href="/booking">Get Help Now</Link>
-          </Button>
+          {canBookAssistance ? (
+            <Button asChild>
+              <Link href="/booking">Get Help Now</Link>
+            </Button>
+          ) : null}
         </div>
 
         <div className="flex items-center gap-1 lg:hidden">
@@ -116,9 +133,11 @@ export function SiteNav() {
                 <Link href="/auth">Sign in</Link>
               </Button>
             )}
-            <Button asChild>
-              <Link href="/booking">Get help</Link>
-            </Button>
+            {canBookAssistance ? (
+              <Button asChild>
+                <Link href="/booking">Get help</Link>
+              </Button>
+            ) : null}
           </div>
         </div>
       ) : null}

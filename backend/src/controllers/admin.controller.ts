@@ -4,6 +4,8 @@ import { Complaint } from "../models/Complaint";
 import { Invoice } from "../models/Invoice";
 import { Mechanic } from "../models/Mechanic";
 import { User } from "../models/User";
+import { ApiError } from "../utils/api-error";
+import { Types } from "mongoose";
 
 export const dashboard = asyncHandler(async (_req, res) => {
   const [
@@ -64,14 +66,37 @@ export const analytics = asyncHandler(async (_req, res) => {
 });
 
 export const verifyMechanic = asyncHandler(async (req, res) => {
+  const mechanicId = String(req.params.id);
+  if (!Types.ObjectId.isValid(mechanicId)) {
+    throw new ApiError(400, "Invalid mechanic id");
+  }
+
+  const update: Record<string, unknown> = {
+    verificationStatus: req.body.verificationStatus,
+    verificationNotes: req.body.notes,
+  };
+  if (req.body.verificationStatus !== "verified") {
+    update.availability = false;
+  }
+
   const mechanic = await Mechanic.findByIdAndUpdate(
-    req.params.id,
-    {
-      verificationStatus: req.body.verificationStatus,
-      verificationNotes: req.body.notes,
-    },
-    { new: true },
+    mechanicId,
+    update,
+    { returnDocument: "after" },
   );
 
+  if (!mechanic) {
+    throw new ApiError(404, "Mechanic profile not found");
+  }
+
   res.json({ success: true, mechanic });
+});
+
+export const verificationRequests = asyncHandler(async (_req, res) => {
+  const mechanics = await Mechanic.find({ verificationStatus: "pending" })
+    .populate("user", "name email phone")
+    .sort({ createdAt: 1 })
+    .limit(50);
+
+  res.json({ success: true, mechanics });
 });

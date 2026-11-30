@@ -10,6 +10,12 @@ type ProtectedRouteProps = {
   allowedRoles?: UserRole[];
 };
 
+const dashboardForRole: Record<UserRole, string> = {
+  customer: "/dashboard/customer",
+  mechanic: "/dashboard/mechanic",
+  admin: "/dashboard/admin",
+};
+
 export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) {
   const { user, isLoading } = useAuth();
   const router = useRouter();
@@ -17,11 +23,9 @@ export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) 
   React.useEffect(() => {
     if (!isLoading) {
       if (!user) {
-        router.push("/auth");
+        router.replace("/auth");
       } else if (allowedRoles && !allowedRoles.includes(user.role)) {
-        if (user.role === "customer") router.push("/dashboard/customer");
-        else if (user.role === "mechanic") router.push("/dashboard/mechanic");
-        else if (user.role === "admin") router.push("/dashboard/admin");
+        router.replace(dashboardForRole[user.role]);
       }
     }
   }, [user, isLoading, allowedRoles, router]);

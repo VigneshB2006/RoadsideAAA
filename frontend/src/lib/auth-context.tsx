@@ -9,18 +9,28 @@ import type { UserRole } from "@/types";
 export type AuthUser = {
   id: string;
   name: string;
-  email: string;
+  email?: string | null;
   phone: string;
   role: UserRole;
   status?: string;
 };
 
+function isUserRole(role: unknown): role is UserRole {
+  return role === "customer" || role === "mechanic" || role === "admin";
+}
+
+function clearStoredSession() {
+  localStorage.removeItem("roadside_token");
+  localStorage.removeItem("roadside_user");
+  localStorage.removeItem("roadside_refresh_token");
+}
+
 type AuthContextType = {
   user: AuthUser | null;
   token: string | null;
   isLoading: boolean;
-  login: (credentials: { email: string; password: string }) => Promise<AuthUser>;
-  register: (data: { name: string; email: string; password: string; phone: string; role: UserRole }) => Promise<AuthUser>;
+  login: (credentials: { email?: string; phone?: string; password: string }) => Promise<AuthUser>;
+  register: (data: { name: string; password: string; role: UserRole; verificationToken: string }) => Promise<AuthUser>;
   logout: () => void;
 };
 
@@ -36,30 +46,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async function loadSession() {
       try {
         const storedToken = localStorage.getItem("roadside_token");
-        const storedUser = localStorage.getItem("roadside_user");
-
-        if (storedToken && storedUser) {
+        if (storedToken) {
           setToken(storedToken);
-          setUser(JSON.parse(storedUser));
-
-          try {
-            const { data } = await api.get("/auth/profile");
-            if (data.success && data.user) {
-              setUser(data.user);
-              localStorage.setItem("roadside_user", JSON.stringify(data.user));
-            }
-          } catch (err) {
-            if (axios.isAxiosError(err) && err.response?.status === 401) {
-              localStorage.removeItem("roadside_token");
-              localStorage.removeItem("roadside_user");
-              localStorage.removeItem("roadside_refresh_token");
-              setToken(null);
-              setUser(null);
-            }
+          const { data } = await api.get("/auth/profile");
+          const verifiedUser = data.user as AuthUser | undefined;
+          if (!data.success || !verifiedUser || !isUserRole(verifiedUser.role)) {
+            throw new Error("The server returned an invalid account role.");
           }
+
+          setUser(verifiedUser);
+          localStorage.setItem("roadside_user", JSON.stringify(verifiedUser));
+        } else {
+          clearStoredSession();
+          setToken(null);
+          setUser(null);
         }
-      } catch (err) {
-        console.error("Failed to parse stored session", err);
+      } catch (error) {
+        setUser(null);
+        const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+        if (status === 401 || status === 403 || status === undefined) {
+          clearStoredSession();
+          setToken(null);
+        } else {
+          console.error("Could not verify the saved session. Dashboard access is blocked until authentication succeeds.");
+        }
       } finally {
         setIsLoading(false);
       }
@@ -68,40 +78,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     loadSession();
   }, []);
 
-  const handleLogin = async (credentials: { email: string; password: string }): Promise<AuthUser> => {
+  const handleLogin = async (credentials: { email?: string; phone?: string; password: string }): Promise<AuthUser> => {
     const { data } = await api.post("/auth/login", credentials);
-    if (!data.success || !data.accessToken || !data.user) {
+    const authenticatedUser = data.user as AuthUser | undefined;
+    if (!data.success || !data.accessToken || !authenticatedUser || !isUserRole(authenticatedUser.role)) {
       throw new Error(data.message || "Invalid response from server");
     }
 
     localStorage.setItem("roadside_token", data.accessToken);
-    localStorage.setItem("roadside_user", JSON.stringify(data.user));
+    localStorage.setItem("roadside_user", JSON.stringify(authenticatedUser));
     if (data.refreshToken) {
       localStorage.setItem("roadside_refresh_token", data.refreshToken);
     }
 
     setToken(data.accessToken);
-    setUser(data.user);
-    return data.user;
+    setUser(authenticatedUser);
+    return authenticatedUser;
   };
 
-  const handleRegister = async (registrationData: { name: string; email: string; password: string; phone: string; role: UserRole }): Promise<AuthUser> => {
+  const handleRegister = async (registrationData: { name: string; password: string; role: UserRole; verificationToken: string }): Promise<AuthUser> => {
     const { data } = await api.post("/auth/register", registrationData);
-    if (!data.success || !data.user) {
+    const authenticatedUser = data.user as AuthUser | undefined;
+    if (!data.success || !authenticatedUser || !isUserRole(authenticatedUser.role)) {
       throw new Error(data.message || "Registration failed");
     }
 
     if (data.accessToken) {
       localStorage.setItem("roadside_token", data.accessToken);
-      localStorage.setItem("roadside_user", JSON.stringify(data.user));
+      localStorage.setItem("roadside_user", JSON.stringify(authenticatedUser));
       if (data.refreshToken) {
         localStorage.setItem("roadside_refresh_token", data.refreshToken);
       }
       setToken(data.accessToken);
-      setUser(data.user);
+      setUser(authenticatedUser);
     }
 
-    return data.user;
+    return authenticatedUser;
   };
 
   const handleLogout = () => {

@@ -5,9 +5,10 @@ export type UserRole = "customer" | "mechanic" | "admin";
 const userSchema = new Schema(
   {
     name: { type: String, required: true, trim: true },
-    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    email: { type: String, lowercase: true, trim: true },
     passwordHash: { type: String, required: true, select: false },
     phone: { type: String, required: true, trim: true },
+    phoneVerified: { type: Boolean, default: false },
     role: { type: String, enum: ["customer", "mechanic", "admin"], default: "customer", index: true },
     avatarUrl: String,
     preferredLanguage: { type: String, default: "en" },
@@ -15,7 +16,16 @@ const userSchema = new Schema(
     favoriteMechanics: [{ type: Types.ObjectId, ref: "Mechanic" }],
     refreshTokens: [{ type: String, select: false }],
   },
-  { timestamps: true },
+  { timestamps: true, autoIndex: false },
+);
+
+userSchema.index(
+  { phone: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { phoneVerified: true },
+    name: "phone_verified_unique",
+  },
 );
 
 export type UserDocument = InferSchemaType<typeof userSchema> & { _id: Types.ObjectId };

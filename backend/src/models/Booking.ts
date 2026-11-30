@@ -23,6 +23,7 @@ const bookingSchema = new Schema(
     code: { type: String, required: true, unique: true, index: true },
     customer: { type: Types.ObjectId, ref: "User", required: true, index: true },
     mechanic: { type: Types.ObjectId, ref: "Mechanic" },
+    rejectedByMechanics: [{ type: Types.ObjectId, ref: "Mechanic" }],
     vehicle: { type: Types.ObjectId, ref: "Vehicle" },
     service: { type: Types.ObjectId, ref: "Service" },
     serviceType: { type: String, required: true },

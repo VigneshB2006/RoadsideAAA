@@ -1,6 +1,13 @@
 export type UserRole = "customer" | "mechanic" | "admin";
 
 export type ServiceStatus =
+  | "Waiting for mechanic"
+  | "Mechanic accepted"
+  | "Mechanic travelling"
+  | "Mechanic arrived"
+  | "Work in progress"
+  | "Work completed"
+  | "Booking completed"
   | "Requested"
   | "Accepted"
   | "Mechanic On The Way"

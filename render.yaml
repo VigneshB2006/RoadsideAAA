@@ -17,13 +17,9 @@ services:
         sync: false
       - key: JWT_REFRESH_SECRET
         sync: false
-      - key: OTP_HASH_SECRET
-        sync: false
-      - key: SMS_PROVIDER
-        value: twilio
-      - key: TWILIO_ACCOUNT_SID
-        sync: false
-      - key: TWILIO_AUTH_TOKEN
-        sync: false
-      - key: TWILIO_FROM_NUMBER
-        sync: false
+      - key: ASSISTANCE_BASE_FEE
+        value: "300"
+      - key: ASSISTANCE_PER_KM_RATE
+        value: "40"
+      - key: DISPATCH_RADIUS_KM
+        value: "50"

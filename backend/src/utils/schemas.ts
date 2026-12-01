@@ -6,8 +6,8 @@ const phoneNumberSchema = z.string().regex(/^\+[1-9]\d{7,14}$/, "Enter a valid p
 export const registerSchema = z.object({
   body: z.object({
     name: z.string().trim().min(2),
+    phone: phoneNumberSchema,
     password: z.string().min(8),
-    verificationToken: z.string().min(32).max(128),
     role: registrationRoleSchema.default("customer"),
     serviceCategories: z.array(z.string()).optional(),
   }),
@@ -15,24 +15,8 @@ export const registerSchema = z.object({
 
 export const loginSchema = z.object({
   body: z.object({
-    email: z.string().email().optional(),
-    phone: phoneNumberSchema.optional(),
+    phone: phoneNumberSchema,
     password: z.string().min(8),
-  }).refine(({ email, phone }) => Boolean(email) !== Boolean(phone), {
-    message: "Provide either email or mobile number",
-  }),
-});
-
-export const otpRequestSchema = z.object({
-  body: z.object({
-    phone: phoneNumberSchema,
-  }),
-});
-
-export const otpVerifySchema = z.object({
-  body: z.object({
-    phone: phoneNumberSchema,
-    otp: z.string().regex(/^\d{6}$/, "OTP must be six digits"),
   }),
 });
 
@@ -56,22 +40,53 @@ export const vehicleSchema = z.object({
 
 export const bookingSchema = z.object({
   body: z.object({
-    vehicleId: z.string().optional(),
-    mechanicId: z.string().optional(),
-    serviceId: z.string().optional(),
-    serviceType: z.string().min(2),
+    vehicleId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
+    serviceId: z.string().regex(/^[a-f\d]{24}$/i).optional(),
+    serviceType: z.string().trim().min(2).max(100).optional(),
+    vehicleType: z.enum(["car", "bike", "truck", "suv", "van"]).optional(),
+    vehicleName: z.string().trim().min(2).max(100).optional(),
+    registrationNumber: z.string().trim().min(2).max(30).optional(),
+    problemCategory: z.enum([
+      "Vehicle breakdown",
+      "Engine problem",
+      "Battery problem",
+      "Tyre puncture",
+      "Fuel problem",
+      "Starting problem",
+      "Accident assistance",
+      "Other",
+    ]).optional(),
+    faultDescription: z.string().trim().min(3).max(1000).optional(),
+    customerPhone: phoneNumberSchema.optional(),
     customerLocation: z.object({
-      address: z.string().min(2),
-      coordinates: z.tuple([z.number(), z.number()]),
+      address: z.string().trim().min(2).max(300),
+      coordinates: z.tuple([
+        z.number().min(-180).max(180),
+        z.number().min(-90).max(90),
+      ]).optional(),
     }),
     notes: z.string().max(500).optional(),
-    couponCode: z.string().optional(),
+  }).refine((body) => {
+    const isLegacyRequest = !body.problemCategory;
+    const hasVehicleDetails = Boolean(body.vehicleType && body.vehicleName && body.registrationNumber);
+    return (isLegacyRequest || Boolean(body.vehicleId || hasVehicleDetails)) &&
+      Boolean(body.problemCategory || body.serviceType || body.serviceId) &&
+      (isLegacyRequest || Boolean(body.faultDescription));
+  }, {
+    message: "Provide vehicle details, a problem category, and a fault description",
   }),
 });
 
 export const bookingStatusSchema = z.object({
   body: z.object({
     status: z.enum([
+      "Waiting for mechanic",
+      "Mechanic accepted",
+      "Mechanic travelling",
+      "Mechanic arrived",
+      "Work in progress",
+      "Work completed",
+      "Booking completed",
       "Requested",
       "Accepted",
       "Mechanic On The Way",
@@ -83,12 +98,31 @@ export const bookingStatusSchema = z.object({
       "Cancelled",
     ]),
     repairNotes: z.string().max(500).optional(),
+    finalServiceAmount: z.number().min(0).optional(),
+  }).superRefine((body, ctx) => {
+    const isCompletion = ["Work completed", "Completed"].includes(body.status);
+    if (isCompletion && body.finalServiceAmount === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["finalServiceAmount"],
+        message: "Enter the final service amount to complete this booking",
+      });
+    } else if (!isCompletion && body.finalServiceAmount !== undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["finalServiceAmount"],
+        message: "The final service amount can only be recorded when completing a booking",
+      });
+    }
   }),
 });
 
 export const locationSchema = z.object({
   body: z.object({
-    coordinates: z.tuple([z.number(), z.number()]),
+    coordinates: z.tuple([
+      z.number().min(-180).max(180),
+      z.number().min(-90).max(90),
+    ]),
     address: z.string().optional(),
   }),
 });

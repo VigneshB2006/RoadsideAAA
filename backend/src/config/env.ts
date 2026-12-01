@@ -16,19 +16,13 @@ const envSchema = z.object({
   RATE_LIMIT_MAX: z.coerce.number().default(1000),
   AUTH_RATE_LIMIT_WINDOW_MS: z.coerce.number().default(15 * 60 * 1000),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().default(20),
-  OTP_HASH_SECRET: z.string().min(32).optional(),
-  OTP_REQUEST_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
-  OTP_REQUEST_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(5),
-  OTP_VERIFY_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
-  OTP_VERIFY_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(15),
-  SMS_PROVIDER: z.enum(["disabled", "twilio"]).default("disabled"),
-  TWILIO_ACCOUNT_SID: z.string().optional(),
-  TWILIO_AUTH_TOKEN: z.string().optional(),
-  TWILIO_FROM_NUMBER: z.string().optional(),
+  ASSISTANCE_BASE_FEE: z.coerce.number().nonnegative().default(300),
+  ASSISTANCE_PER_KM_RATE: z.coerce.number().nonnegative().default(40),
+  DISPATCH_RADIUS_KM: z.coerce.number().positive().default(50),
 }).superRefine((config, ctx) => {
   if (config.NODE_ENV !== "production") return;
 
-  for (const key of ["MONGO_URI", "JWT_SECRET", "JWT_REFRESH_SECRET", "CLIENT_ORIGIN", "OTP_HASH_SECRET"] as const) {
+  for (const key of ["MONGO_URI", "JWT_SECRET", "JWT_REFRESH_SECRET", "CLIENT_ORIGIN"] as const) {
     if (!process.env[key]?.trim()) {
       ctx.addIssue({
         code: "custom",
@@ -62,32 +56,6 @@ const envSchema = z.object({
       path: ["CLIENT_ORIGIN"],
       message: "Production client origin must use HTTPS",
     });
-  }
-
-  if (!config.OTP_HASH_SECRET || config.OTP_HASH_SECRET.length < 32 || /^(development-|replace-with|your-)/i.test(config.OTP_HASH_SECRET)) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["OTP_HASH_SECRET"],
-      message: "Production OTP hash secret must be at least 32 characters and must not be a placeholder",
-    });
-  }
-
-  if (config.SMS_PROVIDER !== "twilio") {
-    ctx.addIssue({
-      code: "custom",
-      path: ["SMS_PROVIDER"],
-      message: "Production SMS_PROVIDER must be configured as twilio",
-    });
-  }
-
-  for (const key of ["TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM_NUMBER"] as const) {
-    if (!config[key]?.trim()) {
-      ctx.addIssue({
-        code: "custom",
-        path: [key],
-        message: "Must be explicitly configured when using Twilio in production",
-      });
-    }
   }
 
   if (/^mongodb(?:\+srv)?:\/\/(?:localhost|127\.0\.0\.1)(?=[:/]|$)/i.test(config.MONGO_URI)) {

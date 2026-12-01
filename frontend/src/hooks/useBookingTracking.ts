@@ -19,7 +19,12 @@ export type TrackedBooking = {
   mechanicLocation?: {
     coordinates?: [number, number];
     address?: string;
+    updatedAt?: string;
   };
+  vehicleType?: string;
+  vehicleName?: string;
+  registrationNumber?: string;
+  faultDescription?: string;
   customer?: {
     _id: string;
     name: string;
@@ -51,6 +56,14 @@ export type TrackedBooking = {
   };
   createdAt?: string;
 };
+
+function isTrackedBookingUpdate(value: Partial<TrackedBooking> & { _id?: string; status: ServiceStatus }): value is TrackedBooking {
+  return typeof value._id === "string" &&
+    typeof value.code === "string" &&
+    typeof value.serviceType === "string" &&
+    typeof value.status === "string" &&
+    typeof value.createdAt === "string";
+}
 
 export function useBookingTracking(initialBookingId?: string | null) {
   const [booking, setBooking] = useState<TrackedBooking | null>(null);
@@ -91,9 +104,7 @@ export function useBookingTracking(initialBookingId?: string | null) {
       if (data.success && data.booking) {
         const fetchedBooking = data.booking as TrackedBooking;
         setBooking(fetchedBooking);
-        if (fetchedBooking.mechanicLocation?.coordinates) {
-          setMechanicCoords(fetchedBooking.mechanicLocation.coordinates);
-        }
+          setMechanicCoords(fetchedBooking.mechanicLocation?.coordinates || null);
         setError(null);
         return fetchedBooking;
       }
@@ -114,6 +125,7 @@ export function useBookingTracking(initialBookingId?: string | null) {
   // Socket Connection & Real-Time Listeners
   useEffect(() => {
     let isSubscribed = true;
+    let cleanupSocket: (() => void) | null = null;
 
     async function initTracking() {
       setIsLoading(true);
@@ -149,9 +161,13 @@ export function useBookingTracking(initialBookingId?: string | null) {
         fetchBooking(bookingIdToTrack);
       };
 
-      const handleStatusUpdate = (data: { bookingId: string; booking: TrackedBooking }) => {
+      const handleStatusUpdate = (data: { bookingId: string; booking: Partial<TrackedBooking> & { _id?: string; status: ServiceStatus } }) => {
         if (data.bookingId === bookingIdToTrack || data.booking?._id === bookingIdToTrack) {
           const updated = data.booking;
+          if (!isTrackedBookingUpdate(updated)) {
+            void fetchBooking(bookingIdToTrack);
+            return;
+          }
           setBooking(updated);
           if (updated.mechanicLocation?.coordinates) {
             setMechanicCoords(updated.mechanicLocation.coordinates);
@@ -185,9 +201,23 @@ export function useBookingTracking(initialBookingId?: string | null) {
         }
       };
 
-      const handleLocationUpdate = (data: { bookingId: string; coordinates: [number, number] }) => {
+      const handleLocationUpdate = (data: {
+        bookingId: string;
+        coordinates: [number, number];
+        address?: string;
+        updatedAt?: string;
+      }) => {
         if (data.bookingId === bookingIdToTrack) {
           setMechanicCoords(data.coordinates);
+          setBooking((current) => current ? {
+            ...current,
+            mechanicLocation: {
+              ...current.mechanicLocation,
+              coordinates: data.coordinates,
+              address: data.address || current.mechanicLocation?.address,
+              updatedAt: data.updatedAt || new Date().toISOString(),
+            },
+          } : current);
         }
       };
 
@@ -203,7 +233,7 @@ export function useBookingTracking(initialBookingId?: string | null) {
       socket.on("status_update", handleStatusUpdate);
       socket.on("mechanic_location", handleLocationUpdate);
 
-      return () => {
+      cleanupSocket = () => {
         socket.off("connect", handleConnect);
         socket.off("disconnect", handleDisconnect);
         socket.off("reconnect", handleReconnect);
@@ -217,6 +247,7 @@ export function useBookingTracking(initialBookingId?: string | null) {
 
     return () => {
       isSubscribed = false;
+      cleanupSocket?.();
     };
   }, [initialBookingId, fetchBooking, triggerToast]);
 

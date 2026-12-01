@@ -10,7 +10,7 @@ const vehicleSchema = new Schema(
     model: String,
     year: Number,
     fuelType: { type: String, enum: ["petrol", "diesel", "ev", "hybrid", "cng"] },
-    healthScore: { type: Number, default: 84, min: 0, max: 100 },
+    healthScore: { type: Number, min: 0, max: 100 },
     lastServiceAt: Date,
   },
   { timestamps: true },

@@ -84,24 +84,24 @@ export default function Home() {
       <section className="relative isolate overflow-hidden">
         <HeroScene />
         <div className="relative mx-auto flex min-h-[calc(100svh-4rem)] max-w-7xl flex-col justify-center px-4 py-20 sm:px-6 lg:px-8">
-          <div className="max-w-3xl pt-6 text-white">
-            <Badge className="border-white/20 bg-white/12 text-white backdrop-blur-md">
+          <div className="relative max-w-3xl pt-6 text-foreground">
+            <Badge className="border-blue-200 bg-white/85 text-blue-800">
               <Sparkles className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
               Roadside AAA
             </Badge>
             <h1 className="mt-6 max-w-4xl text-4xl font-semibold leading-tight tracking-normal sm:text-6xl lg:text-7xl">
               Fast. Reliable. Roadside Assistance Anytime, Anywhere.
             </h1>
-            <p className="mt-6 max-w-2xl text-base leading-8 text-white/78 sm:text-lg">
+            <p className="mt-6 max-w-2xl text-base leading-8 text-slate-600 sm:text-lg">
               Get connected with trusted mechanics and towing partners within minutes.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Button asChild size="lg" variant="accent">
+              <Button asChild size="lg">
                 <Link href="/booking">
-                  Get Help Now <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  Book Assistance <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
               </Button>
-              <Button asChild size="lg" className="border-white/22 bg-white/10 text-white hover:bg-white/18" variant="outline">
+              <Button asChild size="lg" variant="outline">
                 <Link href="/dashboard/mechanic">
                   Become a Partner <ChevronRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
@@ -111,9 +111,9 @@ export default function Home() {
 
           <div className="mt-12 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {stats.map((stat) => (
-              <div key={stat.label} className="glass-panel rounded-lg p-4 text-white">
+              <div key={stat.label} className="glass-panel rounded-xl p-4 text-foreground">
                 <p className="text-2xl font-semibold tracking-normal">{stat.value}</p>
-                <p className="mt-1 text-sm text-white/70">{stat.label}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{stat.label}</p>
               </div>
             ))}
           </div>
@@ -335,7 +335,7 @@ export default function Home() {
         </div>
       </section>
 
-      <footer className="border-t bg-secondary px-4 py-12 text-secondary-foreground sm:px-6 lg:px-8">
+      <footer className="border-t border-blue-100 bg-blue-50/80 px-4 py-10 text-foreground sm:px-6 lg:px-8">
         <div className="mx-auto flex max-w-7xl flex-col gap-8 md:flex-row md:items-center md:justify-between">
           <div>
             <div className="flex items-center gap-2 font-semibold">
@@ -344,15 +344,15 @@ export default function Home() {
               </span>
               Roadside AAA
             </div>
-            <p className="mt-3 max-w-xl text-sm leading-6 text-white/70">
+            <p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground">
               Emergency assistance, verified mechanics, towing, tracking, vehicle history, reviews, and admin operations.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button asChild variant="accent">
+            <Button asChild>
               <Link href="/booking">Request Assistance</Link>
             </Button>
-            <Button asChild variant="outline" className="border-white/20 bg-white/10 text-white hover:bg-white/15">
+            <Button asChild variant="outline">
               <Link href="/auth">Partner Login</Link>
             </Button>
           </div>

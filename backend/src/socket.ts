@@ -4,6 +4,7 @@ import { env } from "./config/env";
 import { Booking } from "./models/Booking";
 import { Mechanic } from "./models/Mechanic";
 import { verifyAccessToken, type TokenPayload } from "./utils/jwt";
+import { distanceInKm, getFreshCoordinates } from "./utils/distance";
 
 export interface AuthenticatedSocket extends Socket {
   user?: TokenPayload;
@@ -48,11 +49,6 @@ export function initSocket(server: HTTPServer) {
     // Join personal user room
     socket.join(`user:${user.id}`);
 
-    // Mechanics join the global mechanics dispatch room to receive new job alerts
-    if (user.role === "mechanic") {
-      socket.join("mechanics");
-    }
-
     // Join specific booking room after verifying authorization
     socket.on("join_booking", async (bookingId: string) => {
       try {
@@ -70,10 +66,23 @@ export function initSocket(server: HTTPServer) {
           isAuthorized = true;
         } else if (user.role === "mechanic") {
           const mechanicDoc = await Mechanic.findOne({ user: user.id });
+          const canSeeAvailableOrder = Boolean(
+            mechanicDoc?.verificationStatus === "verified" &&
+            mechanicDoc.availability &&
+            !booking.mechanic &&
+            ["Waiting for mechanic", "Requested"].includes(booking.status) &&
+            !(booking.rejectedByMechanics || []).some((id) => String(id) === String(mechanicDoc._id)) &&
+            (() => {
+              const distance = distanceInKm(
+                booking.customerLocation?.coordinates,
+                getFreshCoordinates(mechanicDoc.currentLocation),
+              );
+              return distance === null || distance <= env.DISPATCH_RADIUS_KM;
+            })(),
+          );
           if (
-            !booking.mechanic ||
             (mechanicDoc && String(booking.mechanic) === String(mechanicDoc._id)) ||
-            booking.status === "Requested"
+            canSeeAvailableOrder
           ) {
             isAuthorized = true;
           }
@@ -110,28 +119,61 @@ export function getIO(): SocketIOServer | null {
 
 export function emitBookingStatusUpdate(bookingId: string, booking: any) {
   if (!io) return;
-  io.to(`booking:${bookingId}`).emit("status_update", { bookingId, booking });
+  const safeBooking = booking?.toObject ? booking.toObject() : { ...booking };
+  delete safeBooking.estimate;
+  io.to(`booking:${bookingId}`).emit("status_update", {
+    bookingId,
+    booking: { _id: safeBooking._id, status: safeBooking.status },
+  });
 
   if (booking.customer) {
     const customerId = typeof booking.customer === "object" ? booking.customer._id || booking.customer.id : booking.customer;
-    io.to(`user:${customerId}`).emit("status_update", { bookingId, booking });
+    const customerBooking = { ...safeBooking };
+    delete customerBooking.finalServiceAmount;
+    io.to(`user:${customerId}`).emit("status_update", { bookingId, booking: customerBooking });
+  }
+
+  const mechanicUser = booking.mechanic?.user;
+  const mechanicUserId = typeof mechanicUser === "object"
+    ? mechanicUser._id || mechanicUser.id
+    : undefined;
+  if (mechanicUserId) {
+    io.to(`user:${mechanicUserId}`).emit("status_update", { bookingId, booking: safeBooking });
   }
 }
 
 export function emitMechanicLocation(
   bookingId: string,
-  location: { coordinates: [number, number]; address?: string }
+  location: { coordinates: [number, number]; address?: string },
+  customerId: string,
+  mechanicUserId: string,
 ) {
   if (!io) return;
-  io.to(`booking:${bookingId}`).emit("mechanic_location", {
+  const update = {
     bookingId,
     coordinates: location.coordinates,
     address: location.address,
     updatedAt: new Date().toISOString(),
-  });
+  };
+  io.to(`user:${customerId}`).emit("mechanic_location", update);
+  io.to(`user:${mechanicUserId}`).emit("mechanic_location", update);
 }
 
 export function emitNewBooking(booking: any) {
   if (!io) return;
-  io.to("mechanics").emit("new_booking", { booking });
+  void (async () => {
+    const mechanics = await Mechanic.find({
+      verificationStatus: "verified",
+      availability: true,
+    }).select("user currentLocation");
+
+    for (const mechanic of mechanics) {
+      const customerCoordinates = booking.customerLocation?.coordinates;
+      const mechanicCoordinates = getFreshCoordinates(mechanic.currentLocation);
+      const distanceKm = distanceInKm(customerCoordinates, mechanicCoordinates);
+      if (distanceKm !== null && distanceKm > env.DISPATCH_RADIUS_KM) continue;
+
+      io?.to(`user:${mechanic.user}`).emit("new_booking", { booking: { _id: booking._id } });
+    }
+  })().catch((error: unknown) => console.error("Could not dispatch booking notifications:", error));
 }

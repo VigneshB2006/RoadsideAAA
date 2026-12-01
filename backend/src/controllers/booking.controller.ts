@@ -6,78 +6,83 @@ import { Invoice } from "../models/Invoice";
 import { Mechanic } from "../models/Mechanic";
 import { Notification } from "../models/Notification";
 import { Service } from "../models/Service";
+import { User } from "../models/User";
 import { Vehicle } from "../models/Vehicle";
 import { emitBookingStatusUpdate, emitNewBooking } from "../socket";
+import { env } from "../config/env";
+import { calculateApproximateAmount, distanceInKm, getFreshCoordinates, isValidCoordinates } from "../utils/distance";
 
 function createBookingCode() {
   return `RAA-${Math.floor(10000 + Math.random() * 90000)}`;
 }
 
+function serializeWithoutEstimate<T extends { toObject: () => Record<string, unknown> }>(booking: T) {
+  const result = booking.toObject();
+  delete result.estimate;
+  return result;
+}
+
+function serializeForCustomer<T extends { toObject: () => Record<string, unknown> }>(booking: T) {
+  const result = serializeWithoutEstimate(booking);
+  delete result.finalServiceAmount;
+  return result;
+}
+
 export const createBooking = asyncHandler(async (req, res) => {
   const service = req.body.serviceId
     ? await Service.findById(req.body.serviceId)
-    : await Service.findOne({ name: req.body.serviceType });
+    : req.body.serviceType
+      ? await Service.findOne({ name: req.body.serviceType })
+      : null;
 
   if (req.body.serviceId && !service) {
     throw new ApiError(404, "Service not found");
   }
 
-  if (req.body.vehicleId) {
-    const vehicle = await Vehicle.findOne({ _id: req.body.vehicleId, user: req.user?.id });
-    if (!vehicle) {
-      throw new ApiError(404, "Vehicle not found for this customer");
-    }
+  const vehicle = req.body.vehicleId
+    ? await Vehicle.findOne({ _id: req.body.vehicleId, user: req.user?.id })
+    : null;
+  if (req.body.vehicleId && !vehicle) {
+    throw new ApiError(404, "Vehicle not found for this customer");
   }
 
-  const basePrice = service?.basePrice ?? 799;
-  const mechanic = req.body.mechanicId
-    ? await Mechanic.findOne({
-        _id: req.body.mechanicId,
-        availability: true,
-        verificationStatus: "verified",
-        serviceCategories: req.body.serviceType,
-      })
-    : await Mechanic.findOne({
-        availability: true,
-        verificationStatus: "verified",
-        serviceCategories: req.body.serviceType,
-      }).sort({ ratingAverage: -1, completedJobs: -1 });
-
-  if (req.body.mechanicId && !mechanic) {
-    throw new ApiError(409, "Selected mechanic is unavailable for this service");
-  }
-
-  const estimate = {
-    basePrice,
-    distanceFee: 120,
-    surgeFee: 0,
-    discount: req.body.couponCode ? 75 : 0,
-    total: basePrice + 120 - (req.body.couponCode ? 75 : 0),
-  };
+  const customer = await User.findById(req.user?.id).select("phone");
+  if (!customer) throw new ApiError(404, "Customer account not found");
+  const serviceType = req.body.problemCategory || req.body.serviceType || service?.name;
+  if (!serviceType) throw new ApiError(400, "A problem category is required");
+  const createdAt = new Date();
+  const isLegacyRequest = !req.body.problemCategory;
 
   const booking = await Booking.create({
     code: createBookingCode(),
     customer: req.user?.id,
-    mechanic: mechanic?._id,
     vehicle: req.body.vehicleId,
     service: service?._id,
-    serviceType: req.body.serviceType,
+    serviceType,
+    vehicleType: req.body.vehicleType || vehicle?.type || "Vehicle",
+    vehicleName: req.body.vehicleName || vehicle?.name || "Customer vehicle",
+    registrationNumber: req.body.registrationNumber || vehicle?.registrationNumber,
+    problemCategory: req.body.problemCategory || serviceType,
+    faultDescription: req.body.faultDescription || req.body.notes || serviceType,
+    customerPhone: req.body.customerPhone || customer.phone,
     customerLocation: {
-      type: "Point",
+      ...(req.body.customerLocation.coordinates ? { type: "Point" } : {}),
       coordinates: req.body.customerLocation.coordinates,
       address: req.body.customerLocation.address,
     },
-    status: mechanic ? "Accepted" : "Requested",
-    acceptedAt: mechanic ? new Date() : undefined,
-    etaMinutes: mechanic ? 14 : 22,
-    estimate,
+    status: isLegacyRequest ? "Requested" : "Waiting for mechanic",
+    statusHistory: [{
+      status: isLegacyRequest ? "Requested" : "Waiting for mechanic",
+      changedAt: createdAt,
+      changedBy: req.user?.id,
+    }],
     notes: req.body.notes,
   });
 
   await Notification.create({
     user: req.user?.id,
     title: "Booking created",
-    message: mechanic ? "A verified mechanic accepted your request." : "We are finding nearby verified mechanics.",
+    message: "We are notifying available nearby mechanics.",
     channel: "in-app",
     metadata: { booking: booking._id },
   });
@@ -86,62 +91,123 @@ export const createBooking = asyncHandler(async (req, res) => {
     .populate("customer", "name email phone")
     .populate("vehicle")
     .populate("service")
-    .populate({
-      path: "mechanic",
-      populate: { path: "user", select: "name email phone" },
-    });
+    .populate({ path: "mechanic", populate: { path: "user", select: "name email phone" } });
 
   if (populatedBooking) {
     emitNewBooking(populatedBooking);
   }
 
-  res.status(201).json({ success: true, booking: populatedBooking || booking });
+  res.status(201).json({
+    success: true,
+    booking: populatedBooking ? serializeForCustomer(populatedBooking) : serializeForCustomer(booking),
+  });
 });
 
 export const bookingHistory = asyncHandler(async (req, res) => {
-  let filter: Record<string, unknown> = {};
-
-  if (req.user?.role === "customer") {
-    filter = { customer: req.user.id };
-  }
-
   if (req.user?.role === "mechanic") {
     const mechanic = await Mechanic.findOne({ user: req.user.id });
     if (!mechanic) {
       throw new ApiError(404, "Mechanic profile not found");
     }
 
-    const accessibleBookings: Record<string, unknown>[] = [];
-    if (mechanic.verificationStatus === "verified") {
-      accessibleBookings.push({ mechanic: mechanic._id });
-    }
+    const assignedBookings = mechanic.verificationStatus === "verified"
+      ? await Booking.find({ mechanic: mechanic._id })
+        .populate("customer", "name email phone")
+        .populate("vehicle")
+        .populate("service")
+        .populate({ path: "mechanic", populate: { path: "user", select: "name email phone" } })
+        .sort({ createdAt: -1 })
+        .limit(50)
+      : [];
+    let availableBookings: typeof assignedBookings = [];
     if (mechanic.verificationStatus === "verified" && mechanic.availability) {
-      accessibleBookings.push({
-        status: "Requested",
+      const availableFilter = {
+        status: { $in: ["Waiting for mechanic", "Requested"] as const },
         mechanic: null,
         rejectedByMechanics: { $ne: mechanic._id },
-      });
+      };
+      const currentCoordinates = getFreshCoordinates(mechanic.currentLocation);
+      if (isValidCoordinates(currentCoordinates)) {
+        const nearbyBookings = await Booking.find({
+          ...availableFilter,
+          customerLocation: {
+            $near: {
+              $geometry: { type: "Point" as const, coordinates: currentCoordinates },
+              $maxDistance: env.DISPATCH_RADIUS_KM * 1000,
+            },
+          },
+        })
+          .populate("customer", "name email phone")
+          .populate("vehicle")
+          .populate("service")
+          .populate({ path: "mechanic", populate: { path: "user", select: "name email phone" } })
+          .limit(50);
+        const bookingsWithoutCoordinates = await Booking.find({
+          ...availableFilter,
+          "customerLocation.coordinates": { $exists: false },
+        })
+          .populate("customer", "name email phone")
+          .populate("vehicle")
+          .populate("service")
+          .populate({ path: "mechanic", populate: { path: "user", select: "name email phone" } })
+          .sort({ createdAt: -1 })
+          .limit(50);
+        availableBookings = [...nearbyBookings, ...bookingsWithoutCoordinates];
+      } else {
+        availableBookings = await Booking.find(availableFilter)
+          .populate("customer", "name email phone")
+          .populate("vehicle")
+          .populate("service")
+          .populate({ path: "mechanic", populate: { path: "user", select: "name email phone" } })
+          .sort({ createdAt: -1 })
+          .limit(50);
+      }
     }
-    filter = accessibleBookings.length ? { $or: accessibleBookings } : { _id: { $exists: false } };
+
+    const seenIds = new Set<string>();
+    const bookings = [...assignedBookings, ...availableBookings]
+      .filter((booking) => {
+        const id = String(booking._id);
+        if (seenIds.has(id)) return false;
+        seenIds.add(id);
+        return true;
+      })
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, 50);
+    const mechanicCoordinates = getFreshCoordinates(mechanic.currentLocation);
+    const responseBookings = bookings.map((booking) => {
+      const result = booking.toObject();
+      delete result.estimate;
+      const isAvailableOrder = !booking.mechanic &&
+        ["Waiting for mechanic", "Requested"].includes(booking.status);
+      if (!isAvailableOrder) return result;
+
+      delete result.customerPhone;
+      const distanceKm = distanceInKm(booking.customerLocation?.coordinates, mechanicCoordinates);
+      return {
+        ...result,
+        customer: { name: "Customer" },
+        approximateDistanceKm: distanceKm === null ? null : Number(distanceKm.toFixed(1)),
+        approximateAmount: distanceKm === null
+          ? null
+          : calculateApproximateAmount(distanceKm, env.ASSISTANCE_BASE_FEE, env.ASSISTANCE_PER_KM_RATE),
+      };
+    });
+    return res.json({ success: true, bookings: responseBookings });
   }
 
+  const filter = req.user?.role === "customer" ? { customer: req.user.id } : {};
   const bookings = await Booking.find(filter)
     .populate("customer", "name email phone")
     .populate("vehicle")
     .populate("service")
-    .populate({
-      path: "mechanic",
-      populate: { path: "user", select: "name email phone" },
-    })
+    .populate({ path: "mechanic", populate: { path: "user", select: "name email phone" } })
     .sort({ createdAt: -1 })
     .limit(50);
 
-  const responseBookings = req.user?.role === "mechanic"
-    ? bookings.map((booking) => booking.status === "Requested" && !booking.mechanic
-      ? { ...booking.toObject(), customer: { name: "Customer" }, vehicle: null }
-      : booking)
-    : bookings;
-
+  const responseBookings = req.user?.role === "customer"
+    ? bookings.map(serializeForCustomer)
+    : bookings.map(serializeWithoutEstimate);
   res.json({ success: true, bookings: responseBookings });
 });
 
@@ -173,16 +239,21 @@ export const getBookingById = asyncHandler(async (req, res) => {
     const assignedMechanicId = booking.mechanic
       ? String((booking.mechanic as { _id?: Types.ObjectId })._id || booking.mechanic)
       : undefined;
-    const hasBeenRejected = mechanic && booking.rejectedByMechanics.some(
+    const hasBeenRejected = mechanic && (booking.rejectedByMechanics || []).some(
       (mechanicId) => String(mechanicId) === String(mechanic._id),
+    );
+    const openDistance = distanceInKm(
+      booking.customerLocation?.coordinates,
+      getFreshCoordinates(mechanic?.currentLocation),
     );
     const canViewOpenRequest = Boolean(
       mechanic &&
       mechanic.verificationStatus === "verified" &&
       mechanic.availability &&
-      booking.status === "Requested" &&
+      ["Waiting for mechanic", "Requested"].includes(booking.status) &&
       !assignedMechanicId &&
-      !hasBeenRejected,
+      !hasBeenRejected &&
+      (openDistance === null || openDistance <= env.DISPATCH_RADIUS_KM),
     );
     if (
       !mechanic ||
@@ -193,10 +264,31 @@ export const getBookingById = asyncHandler(async (req, res) => {
     }
   }
 
-  const responseBooking = req.user?.role === "mechanic" && booking.status === "Requested" && !booking.mechanic
-    ? { ...booking.toObject(), customer: { name: "Customer" }, vehicle: null }
-    : booking;
-  res.json({ success: true, booking: responseBooking });
+  if (req.user?.role === "mechanic" && !booking.mechanic) {
+    const mechanic = await Mechanic.findOne({ user: req.user.id });
+    const distanceKm = distanceInKm(
+      booking.customerLocation?.coordinates,
+      getFreshCoordinates(mechanic?.currentLocation),
+    );
+    const result = booking.toObject();
+    delete result.estimate;
+    delete result.customerPhone;
+    return res.json({
+      success: true,
+      booking: {
+        ...result,
+        customer: { name: "Customer" },
+        approximateDistanceKm: distanceKm === null ? null : Number(distanceKm.toFixed(1)),
+        approximateAmount: distanceKm === null
+          ? null
+          : calculateApproximateAmount(distanceKm, env.ASSISTANCE_BASE_FEE, env.ASSISTANCE_PER_KM_RATE),
+      },
+    });
+  }
+  res.json({
+    success: true,
+    booking: req.user?.role === "customer" ? serializeForCustomer(booking) : serializeWithoutEstimate(booking),
+  });
 });
 
 export const rejectBooking = asyncHandler(async (req, res) => {
@@ -206,19 +298,28 @@ export const rejectBooking = asyncHandler(async (req, res) => {
   }
 
   const mechanic = await Mechanic.findOne({ user: req.user?.id });
-  if (!mechanic || mechanic.verificationStatus !== "verified") {
+  if (!mechanic || mechanic.verificationStatus !== "verified" || !mechanic.availability) {
     throw new ApiError(403, "A verified mechanic profile is required");
+  }
+  const requestedBooking = await Booking.findById(bookingId);
+  if (!requestedBooking) throw new ApiError(404, "Booking not found");
+  const rejectDistance = distanceInKm(
+    requestedBooking.customerLocation?.coordinates,
+    getFreshCoordinates(mechanic.currentLocation),
+  );
+  if (rejectDistance !== null && rejectDistance > env.DISPATCH_RADIUS_KM) {
+    throw new ApiError(403, "This request is outside your dispatch area");
   }
 
   const booking = await Booking.findOneAndUpdate(
     {
       _id: bookingId,
-      status: "Requested",
+      status: { $in: ["Waiting for mechanic", "Requested"] },
       mechanic: null,
       rejectedByMechanics: { $ne: mechanic._id },
     },
     { $addToSet: { rejectedByMechanics: mechanic._id } },
-    { returnDocument: "after" },
+    { returnDocument: "after", includeResultMetadata: false },
   );
 
   if (!booking) {
@@ -233,42 +334,70 @@ export const updateBookingStatus = asyncHandler(async (req, res) => {
   if (!Types.ObjectId.isValid(bookingId)) {
     throw new ApiError(400, "Invalid booking id");
   }
-
   const booking = await Booking.findById(bookingId);
+  if (!booking) throw new ApiError(404, "Booking not found");
+  const requestedStatus = req.body.status as string;
 
-  if (!booking) {
-    throw new ApiError(404, "Booking not found");
-  }
-
-  const nextStatus = req.body.status as string;
   if (req.user?.role === "customer") {
     if (String(booking.customer) !== req.user.id) {
       throw new ApiError(403, "Customers can only update their own bookings");
     }
-    if (nextStatus !== "Cancelled" || booking.status !== "Requested" || booking.mechanic) {
+    if (
+      requestedStatus !== "Cancelled" ||
+      !["Waiting for mechanic", "Requested"].includes(booking.status) ||
+      booking.mechanic
+    ) {
       throw new ApiError(403, "Customers may only cancel unassigned requests");
     }
-  }
-
-  if (req.user?.role === "mechanic") {
-    const mechanic = await Mechanic.findOne({ user: req.user.id });
+  } else {
+    const mechanic = await Mechanic.findOne({ user: req.user?.id });
     if (!mechanic || mechanic.verificationStatus !== "verified") {
       throw new ApiError(403, "A verified mechanic profile is required");
     }
 
-    if (nextStatus === "Accepted") {
-      if (!mechanic.availability) {
-        throw new ApiError(403, "Go online before accepting a request");
+    if (["Mechanic accepted", "Accepted"].includes(requestedStatus)) {
+      if (!mechanic.availability) throw new ApiError(403, "Go online before accepting a request");
+      const distanceKm = distanceInKm(
+        booking.customerLocation?.coordinates,
+        getFreshCoordinates(mechanic.currentLocation),
+      );
+      if (distanceKm !== null && distanceKm > env.DISPATCH_RADIUS_KM) {
+        throw new ApiError(403, "This request is outside your dispatch area");
       }
-
+      const estimate = distanceKm === null
+        ? undefined
+        : {
+            basePrice: env.ASSISTANCE_BASE_FEE,
+            distanceFee: Math.round(distanceKm * env.ASSISTANCE_PER_KM_RATE * 100) / 100,
+            total: calculateApproximateAmount(distanceKm, env.ASSISTANCE_BASE_FEE, env.ASSISTANCE_PER_KM_RATE),
+            distanceKm: Number(distanceKm.toFixed(2)),
+            approximate: true,
+          };
+      const acceptedStatus: typeof booking.status = booking.status === "Requested" ? "Accepted" : "Mechanic accepted";
+      const acceptedAt = new Date();
+      const acceptUpdate: Record<string, unknown> = {
+        $set: {
+          mechanic: mechanic._id,
+          status: acceptedStatus,
+          acceptedAt,
+          ...(estimate ? { estimate } : {}),
+        },
+        $push: {
+          statusHistory: {
+            status: acceptedStatus,
+            changedAt: acceptedAt,
+            changedBy: new Types.ObjectId(req.user!.id),
+          },
+        },
+      };
       const acceptedBooking = await Booking.findOneAndUpdate(
         {
           _id: booking._id,
-          status: "Requested",
+          status: booking.status,
           mechanic: null,
           rejectedByMechanics: { $ne: mechanic._id },
         },
-        { $set: { mechanic: mechanic._id, status: "Accepted", acceptedAt: new Date() } },
+        acceptUpdate,
         { returnDocument: "after" },
       );
       if (!acceptedBooking) {
@@ -279,80 +408,101 @@ export const updateBookingStatus = asyncHandler(async (req, res) => {
         .populate("vehicle")
         .populate("service")
         .populate({ path: "mechanic", populate: { path: "user", select: "name email phone" } });
-      if (updatedBooking) {
-        emitBookingStatusUpdate(acceptedBooking._id.toString(), updatedBooking);
-      }
-      return res.json({ success: true, booking: updatedBooking || acceptedBooking });
+      if (updatedBooking) emitBookingStatusUpdate(acceptedBooking._id.toString(), updatedBooking);
+      return res.json({
+        success: true,
+        booking: updatedBooking
+          ? serializeWithoutEstimate(updatedBooking)
+          : serializeWithoutEstimate(acceptedBooking),
+      });
     }
 
     if (String(booking.mechanic) !== String(mechanic._id)) {
       throw new ApiError(403, "Mechanics can only update assigned bookings");
     }
-
     const allowedTransitions: Record<string, string[]> = {
+      "Mechanic accepted": ["Mechanic travelling"],
+      "Mechanic travelling": ["Mechanic arrived"],
+      "Mechanic arrived": ["Work in progress"],
+      "Work in progress": ["Work completed"],
       Accepted: ["Mechanic On The Way"],
       "Mechanic On The Way": ["Arrived"],
       Arrived: ["Repair Started"],
       "Repair Started": ["Completed"],
     };
-    if (!allowedTransitions[booking.status]?.includes(nextStatus)) {
-      throw new ApiError(409, `Cannot change booking status from ${booking.status} to ${nextStatus}`);
+    if (!allowedTransitions[booking.status]?.includes(requestedStatus)) {
+      throw new ApiError(409, `Cannot change booking status from ${booking.status} to ${requestedStatus}`);
     }
   }
 
-  booking.status = nextStatus as typeof booking.status;
-  if (req.body.repairNotes) {
-    booking.repairNotes = req.body.repairNotes;
-  }
-  booking.acceptedAt = req.body.status === "Accepted" && !booking.acceptedAt ? new Date() : booking.acceptedAt;
-  booking.completedAt = req.body.status === "Completed" ? new Date() : booking.completedAt;
-  await booking.save();
+  const currentStatus = booking.status;
+  const isNewWorkflowCompletion = requestedStatus === "Work completed";
+  const finalStatus = (isNewWorkflowCompletion ? "Booking completed" : requestedStatus) as typeof booking.status;
+  const changedAt = new Date();
+  const statusHistory = isNewWorkflowCompletion
+    ? [
+        { status: "Work completed", changedAt, changedBy: new Types.ObjectId(req.user!.id) },
+        { status: "Booking completed", changedAt, changedBy: new Types.ObjectId(req.user!.id) },
+      ]
+    : [{ status: finalStatus, changedAt, changedBy: new Types.ObjectId(req.user!.id) }];
+  const update: Record<string, unknown> = {
+    $set: {
+      status: finalStatus,
+      ...(req.body.repairNotes ? { repairNotes: req.body.repairNotes } : {}),
+      ...(finalStatus === "Completed" || finalStatus === "Booking completed"
+        ? { finalServiceAmount: req.body.finalServiceAmount }
+        : {}),
+      ...(finalStatus === "Completed" || finalStatus === "Booking completed" ? { completedAt: changedAt } : {}),
+    },
+    $push: { statusHistory: { $each: statusHistory } },
+  };
+  const updated = await Booking.findOneAndUpdate(
+    { _id: booking._id, status: currentStatus, ...(req.user?.role === "mechanic" ? { mechanic: booking.mechanic } : {}) },
+    update,
+    { returnDocument: "after" },
+  );
+  if (!updated) throw new ApiError(409, "Booking status changed; refresh and try again");
 
-  if (nextStatus === "Completed" && booking.status !== "Completed" && booking.mechanic) {
-    const totalAmount = booking.estimate?.total || 799;
-    await Mechanic.findByIdAndUpdate(booking.mechanic, {
-      $inc: { completedJobs: 1, earningsToday: totalAmount, totalEarnings: totalAmount },
+  if (
+    (finalStatus === "Completed" || finalStatus === "Booking completed") &&
+    updated.mechanic
+  ) {
+    await Mechanic.findByIdAndUpdate(updated.mechanic, {
+      $inc: {
+        completedJobs: 1,
+        earningsToday: updated.finalServiceAmount,
+        totalEarnings: updated.finalServiceAmount,
+      },
     });
-  }
-
-  if (nextStatus === "Completed" || nextStatus === "Repair Completed" || nextStatus === "Payment Pending") {
-    const estimate = booking.estimate;
-    if (!estimate) {
-      throw new ApiError(422, "Booking estimate is missing");
-    }
 
     await Invoice.findOneAndUpdate(
-      { booking: booking._id },
+      { booking: updated._id },
       {
-        booking: booking._id,
-        customer: booking.customer,
-        mechanic: booking.mechanic,
-        lineItems: [
-          { label: booking.serviceType, amount: estimate.basePrice },
-          { label: "Distance fee", amount: estimate.distanceFee },
-        ],
-        subtotal: estimate.basePrice + estimate.distanceFee,
+        booking: updated._id,
+        customer: updated.customer,
+        mechanic: updated.mechanic,
+        lineItems: [{ label: "Final service amount", amount: updated.finalServiceAmount }],
+        subtotal: updated.finalServiceAmount,
         tax: 0,
-        discount: estimate.discount,
-        total: estimate.total,
+        discount: 0,
+        total: updated.finalServiceAmount,
         paymentStatus: "pending",
       },
       { upsert: true, returnDocument: "after" },
     );
   }
 
-  const updatedBooking = await Booking.findById(booking._id)
+  const updatedBooking = await Booking.findById(updated._id)
     .populate("customer", "name email phone")
     .populate("vehicle")
     .populate("service")
-    .populate({
-      path: "mechanic",
-      populate: { path: "user", select: "name email phone" },
-    });
-
-  if (updatedBooking) {
-    emitBookingStatusUpdate(booking._id.toString(), updatedBooking);
-  }
-
-  res.json({ success: true, booking: updatedBooking || booking });
+    .populate({ path: "mechanic", populate: { path: "user", select: "name email phone" } });
+  if (updatedBooking) emitBookingStatusUpdate(updated._id.toString(), updatedBooking);
+  const responseBooking = updatedBooking || updated;
+  res.json({
+    success: true,
+    booking: req.user?.role === "customer"
+      ? serializeForCustomer(responseBooking)
+      : serializeWithoutEstimate(responseBooking),
+  });
 });

@@ -3,6 +3,7 @@ import { ApiError } from "../utils/api-error";
 import { Booking } from "../models/Booking";
 import { Location } from "../models/Location";
 import { Mechanic } from "../models/Mechanic";
+import { Invoice } from "../models/Invoice";
 import { emitMechanicLocation } from "../socket";
 
 export const listMechanics = asyncHandler(async (req, res) => {
@@ -34,6 +35,7 @@ export const listMechanics = asyncHandler(async (req, res) => {
 });
 
 export const updateMechanicLocation = asyncHandler(async (req, res) => {
+  const updatedAt = new Date();
   const mechanic = await Mechanic.findOneAndUpdate(
     { user: req.user?.id, verificationStatus: "verified" },
     {
@@ -41,10 +43,10 @@ export const updateMechanicLocation = asyncHandler(async (req, res) => {
         type: "Point",
         coordinates: req.body.coordinates,
         address: req.body.address,
-        updatedAt: new Date(),
+        updatedAt,
       },
     },
-    { new: true },
+    { returnDocument: "after" },
   );
 
   if (!mechanic) {
@@ -64,7 +66,18 @@ export const updateMechanicLocation = asyncHandler(async (req, res) => {
 
   const activeBookings = await Booking.find({
     mechanic: mechanic._id,
-    status: { $in: ["Accepted", "Mechanic On The Way", "Arrived", "Repair Started"] },
+    status: {
+      $in: [
+        "Mechanic accepted",
+        "Mechanic travelling",
+        "Mechanic arrived",
+        "Work in progress",
+        "Accepted",
+        "Mechanic On The Way",
+        "Arrived",
+        "Repair Started",
+      ],
+    },
   });
 
   for (const booking of activeBookings) {
@@ -72,13 +85,14 @@ export const updateMechanicLocation = asyncHandler(async (req, res) => {
       type: "Point",
       coordinates: req.body.coordinates,
       address: req.body.address,
+      updatedAt,
     };
     await booking.save();
 
     emitMechanicLocation(booking._id.toString(), {
       coordinates: req.body.coordinates,
       address: req.body.address,
-    });
+    }, String(booking.customer), String(mechanic.user));
   }
 
   res.json({ success: true, mechanic });
@@ -107,4 +121,35 @@ export const updateMechanicStatus = asyncHandler(async (req, res) => {
   mechanic.availability = req.body.availability;
   await mechanic.save();
   res.json({ success: true, mechanic });
+});
+
+export const getMechanicEarnings = asyncHandler(async (req, res) => {
+  const mechanic = await Mechanic.findOne({ user: req.user?.id });
+  if (!mechanic) throw new ApiError(404, "Mechanic profile not found");
+
+  const completedBookings = await Booking.find({
+    mechanic: mechanic._id,
+    status: { $in: ["Booking completed", "Completed"] },
+  }).sort({ completedAt: -1, createdAt: -1 });
+  const invoices = await Invoice.find({ mechanic: mechanic._id }).select("booking paymentStatus");
+  const paymentStatusByBooking = new Map(
+    invoices.map((invoice) => [String(invoice.booking), invoice.paymentStatus]),
+  );
+  const jobs = completedBookings.map((booking) => ({
+    bookingId: booking._id,
+    code: booking.code,
+    bookingDate: booking.completedAt || booking.createdAt,
+    earnings: booking.finalServiceAmount ?? null,
+    paymentStatus: paymentStatusByBooking.get(String(booking._id)) || "unavailable",
+  }));
+  const totalEarnings = jobs.reduce((total, job) => total + (job.earnings ?? 0), 0);
+
+  res.json({
+    success: true,
+    earnings: {
+      completedJobs: completedBookings.length,
+      totalEarnings,
+      jobs,
+    },
+  });
 });

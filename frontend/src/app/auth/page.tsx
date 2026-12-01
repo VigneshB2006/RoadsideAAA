@@ -3,7 +3,7 @@
 import * as React from "react";
 import * as Tabs from "@radix-ui/react-tabs";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Car, CheckCircle2, FileCheck2, KeyRound, Lock, Phone, ShieldCheck, User, Wrench } from "lucide-react";
+import { Car, FileCheck2, KeyRound, Lock, Phone, ShieldCheck, User, Wrench } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { Badge } from "@/components/ui/badge";
@@ -14,11 +14,10 @@ import { Input } from "@/components/ui/input";
 import { useRouter } from "next/navigation";
 import axios from "axios";
 import { useAuth } from "@/lib/auth-context";
-import { api } from "@/lib/api";
 import type { UserRole } from "@/types";
 
 const loginSchema = z.object({
-  identifier: z.string().trim().min(1, "Enter your mobile number or email"),
+  phone: z.string().regex(/^\+[1-9]\d{7,14}$/, "Enter a valid mobile number with country code"),
   password: z.string().min(8, "Password must be at least 8 characters"),
 });
 
@@ -49,16 +48,11 @@ export default function AuthPage() {
   const [message, setMessage] = React.useState("JWT authentication ready");
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
-  const [isOtpLoading, setIsOtpLoading] = React.useState(false);
-  const [otpSent, setOtpSent] = React.useState(false);
-  const [otpCode, setOtpCode] = React.useState("");
-  const [verificationToken, setVerificationToken] = React.useState<string | null>(null);
-  const [cooldownSeconds, setCooldownSeconds] = React.useState(0);
   const [role, setRole] = React.useState<"customer" | "mechanic">("customer");
 
   const loginForm = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
-    defaultValues: { identifier: "", password: "" },
+    defaultValues: { phone: "", password: "" },
   });
 
   const registerForm = useForm<RegisterForm>({
@@ -72,12 +66,6 @@ export default function AuthPage() {
     },
   });
 
-  React.useEffect(() => {
-    if (cooldownSeconds === 0) return;
-    const timer = window.setTimeout(() => setCooldownSeconds((seconds) => Math.max(0, seconds - 1)), 1000);
-    return () => window.clearTimeout(timer);
-  }, [cooldownSeconds]);
-
   const redirectByRole = (userRole: UserRole) => {
     router.replace(dashboardForRole[userRole]);
   };
@@ -86,10 +74,7 @@ export default function AuthPage() {
     setErrorMsg(null);
     setIsSubmitting(true);
     try {
-      const credential = values.identifier.includes("@")
-        ? { email: values.identifier, password: values.password }
-        : { phone: values.identifier, password: values.password };
-      const user = await login(credential);
+      const user = await login(values);
       setMessage(`Welcome back, ${user.name}`);
       redirectByRole(user.role);
     } catch (err) {
@@ -99,7 +84,7 @@ export default function AuthPage() {
         if (status === 429) {
           setErrorMsg(msg || "Too many requests. Please wait before trying again.");
         } else if (status === 401 || msg?.toLowerCase().includes("invalid")) {
-          setErrorMsg("Invalid mobile number/email or password.");
+          setErrorMsg("Invalid mobile number or password.");
         } else {
           setErrorMsg(msg || "Something went wrong. Please try again.");
         }
@@ -111,75 +96,15 @@ export default function AuthPage() {
     }
   }
 
-  async function handleSendOtp() {
-    setErrorMsg(null);
-    const phone = registerForm.getValues("phone");
-    const validation = phoneSchema.safeParse(phone);
-    if (!validation.success) {
-      registerForm.setError("phone", { type: "validate", message: validation.error.issues[0]?.message });
-      return;
-    }
-    registerForm.clearErrors("phone");
-
-    setIsOtpLoading(true);
-    setVerificationToken(null);
-    try {
-      const { data } = await api.post("/auth/otp/request", { phone });
-      setOtpSent(true);
-      setOtpCode("");
-      setCooldownSeconds(data.cooldownSeconds ?? 60);
-      setMessage(data.message || "Verification code sent.");
-    } catch (err) {
-      if (axios.isAxiosError(err)) {
-        setErrorMsg((err.response?.data as { message?: string })?.message || "SMS delivery failed. Please try again later.");
-      } else {
-        setErrorMsg("SMS delivery failed. Please try again later.");
-      }
-    } finally {
-      setIsOtpLoading(false);
-    }
-  }
-
-  async function handleVerifyOtp() {
-    setErrorMsg(null);
-    if (!/^\d{6}$/.test(otpCode)) {
-      setErrorMsg("Enter the six-digit code sent to your mobile number.");
-      return;
-    }
-
-    setIsOtpLoading(true);
-    try {
-      const { data } = await api.post("/auth/otp/verify", {
-        phone: registerForm.getValues("phone"),
-        otp: otpCode,
-      });
-      setVerificationToken(data.verificationToken);
-      setMessage("Mobile number verified. You can now create your account.");
-    } catch (err) {
-      if (axios.isAxiosError(err)) {
-        setErrorMsg((err.response?.data as { message?: string })?.message || "Unable to verify this code. Please try again.");
-      } else {
-        setErrorMsg("Unable to verify this code. Please try again.");
-      }
-    } finally {
-      setIsOtpLoading(false);
-    }
-  }
-
   async function handleRegister(values: RegisterForm) {
     setErrorMsg(null);
-    if (!verificationToken) {
-      setErrorMsg("Verify your mobile number before creating an account.");
-      return;
-    }
-
     setIsSubmitting(true);
     try {
       const user = await registerUser({
         name: values.name,
+        phone: values.phone,
         password: values.password,
         role: values.role,
-        verificationToken,
       });
       setMessage(`Account created successfully for ${user.name}`);
       redirectByRole(user.role);
@@ -245,7 +170,7 @@ export default function AuthPage() {
               {errorMsg ?? message}
             </Badge>
             <CardTitle className="text-2xl">Welcome back</CardTitle>
-            <CardDescription>Sign in with your mobile number or existing email, or register with SMS verification.</CardDescription>
+            <CardDescription>Sign in or create an account using your mobile number and password.</CardDescription>
           </CardHeader>
           <CardContent>
             <Tabs.Root defaultValue="login">
@@ -264,12 +189,12 @@ export default function AuthPage() {
               <Tabs.Content value="login" className="mt-6">
                 <form className="grid gap-4" onSubmit={loginForm.handleSubmit(handleLogin)}>
                   <label className="grid gap-2 text-sm font-medium">
-                    Mobile number or email
+                    Mobile number with country code
                     <span className="relative">
                       <Phone className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                      <Input className="pl-10" autoComplete="username" {...loginForm.register("identifier")} />
+                      <Input className="pl-10" type="tel" inputMode="tel" autoComplete="tel" placeholder="+15551234567" {...loginForm.register("phone")} />
                     </span>
-                    {loginForm.formState.errors.identifier ? <span className="text-xs text-danger">{loginForm.formState.errors.identifier.message}</span> : null}
+                    {loginForm.formState.errors.phone ? <span className="text-xs text-danger">{loginForm.formState.errors.phone.message}</span> : null}
                   </label>
                   <label className="grid gap-2 text-sm font-medium">
                     Password
@@ -308,14 +233,10 @@ export default function AuthPage() {
                         inputMode="tel"
                         autoComplete="tel"
                         placeholder="+15551234567"
-                        disabled={isOtpLoading || isSubmitting}
+                        disabled={isSubmitting}
                         {...registerForm.register("phone", {
                           onChange: () => {
                             setErrorMsg(null);
-                            setOtpSent(false);
-                            setOtpCode("");
-                            setVerificationToken(null);
-                            setCooldownSeconds(0);
                           },
                         })}
                       />
@@ -338,38 +259,6 @@ export default function AuthPage() {
                       <span className="text-xs text-danger">{registerForm.formState.errors.confirmPassword.message}</span>
                     ) : null}
                   </label>
-                  <div className="grid gap-3 sm:flex sm:items-center">
-                    <Button type="button" variant="secondary" size="lg" onClick={handleSendOtp} disabled={isOtpLoading || cooldownSeconds > 0}>
-                      {isOtpLoading ? "Sending..." : otpSent ? "Resend OTP" : "Send OTP"}
-                    </Button>
-                    {cooldownSeconds > 0 ? (
-                      <span className="text-sm text-muted-foreground">Resend available in {cooldownSeconds}s</span>
-                    ) : null}
-                  </div>
-                  {otpSent ? (
-                    <div className="grid gap-3 rounded-lg border p-4 sm:grid-cols-[1fr_auto] sm:items-end">
-                      <label className="grid gap-2 text-sm font-medium">
-                        Six-digit verification code
-                        <Input
-                          inputMode="numeric"
-                          autoComplete="one-time-code"
-                          maxLength={6}
-                          placeholder="000000"
-                          value={otpCode}
-                          onChange={(event) => setOtpCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
-                        />
-                      </label>
-                      <Button type="button" variant="outline" onClick={handleVerifyOtp} disabled={isOtpLoading || otpCode.length !== 6}>
-                        {isOtpLoading ? "Verifying..." : "Verify OTP"}
-                      </Button>
-                    </div>
-                  ) : null}
-                  {verificationToken ? (
-                    <p className="flex items-center gap-2 text-sm font-medium text-green-700 dark:text-green-400">
-                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                      Mobile number verified
-                    </p>
-                  ) : null}
                   <div className="grid gap-2">
                     <span className="text-sm font-medium">Role</span>
                     <div className="grid grid-cols-2 gap-2">
@@ -399,7 +288,7 @@ export default function AuthPage() {
                       </span>
                     </label>
                   ) : null}
-                  <Button type="submit" size="lg" disabled={isSubmitting || !verificationToken}>
+                  <Button type="submit" size="lg" disabled={isSubmitting}>
                     {isSubmitting ? "Creating Account..." : "Create Account"}
                   </Button>
                 </form>

@@ -29,8 +29,8 @@ type AuthContextType = {
   user: AuthUser | null;
   token: string | null;
   isLoading: boolean;
-  login: (credentials: { email?: string; phone?: string; password: string }) => Promise<AuthUser>;
-  register: (data: { name: string; password: string; role: UserRole; verificationToken: string }) => Promise<AuthUser>;
+  login: (credentials: { phone: string; password: string }) => Promise<AuthUser>;
+  register: (data: { name: string; phone: string; password: string; role: "customer" | "mechanic" }) => Promise<AuthUser>;
   logout: () => void;
 };
 
@@ -78,40 +78,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     loadSession();
   }, []);
 
-  const handleLogin = async (credentials: { email?: string; phone?: string; password: string }): Promise<AuthUser> => {
+  const handleLogin = async (credentials: { phone: string; password: string }): Promise<AuthUser> => {
     const { data } = await api.post("/auth/login", credentials);
     const authenticatedUser = data.user as AuthUser | undefined;
-    if (!data.success || !data.accessToken || !authenticatedUser || !isUserRole(authenticatedUser.role)) {
+    if (!data.success || !data.accessToken || !data.refreshToken || !authenticatedUser || !isUserRole(authenticatedUser.role)) {
       throw new Error(data.message || "Invalid response from server");
     }
 
     localStorage.setItem("roadside_token", data.accessToken);
     localStorage.setItem("roadside_user", JSON.stringify(authenticatedUser));
-    if (data.refreshToken) {
-      localStorage.setItem("roadside_refresh_token", data.refreshToken);
-    }
+    localStorage.setItem("roadside_refresh_token", data.refreshToken);
 
     setToken(data.accessToken);
     setUser(authenticatedUser);
     return authenticatedUser;
   };
 
-  const handleRegister = async (registrationData: { name: string; password: string; role: UserRole; verificationToken: string }): Promise<AuthUser> => {
+  const handleRegister = async (registrationData: { name: string; phone: string; password: string; role: "customer" | "mechanic" }): Promise<AuthUser> => {
     const { data } = await api.post("/auth/register", registrationData);
     const authenticatedUser = data.user as AuthUser | undefined;
-    if (!data.success || !authenticatedUser || !isUserRole(authenticatedUser.role)) {
+    if (!data.success || !data.accessToken || !data.refreshToken || !authenticatedUser || !isUserRole(authenticatedUser.role)) {
       throw new Error(data.message || "Registration failed");
     }
 
-    if (data.accessToken) {
-      localStorage.setItem("roadside_token", data.accessToken);
-      localStorage.setItem("roadside_user", JSON.stringify(authenticatedUser));
-      if (data.refreshToken) {
-        localStorage.setItem("roadside_refresh_token", data.refreshToken);
-      }
-      setToken(data.accessToken);
-      setUser(authenticatedUser);
-    }
+    localStorage.setItem("roadside_token", data.accessToken);
+    localStorage.setItem("roadside_user", JSON.stringify(authenticatedUser));
+    localStorage.setItem("roadside_refresh_token", data.refreshToken);
+    setToken(data.accessToken);
+    setUser(authenticatedUser);
 
     return authenticatedUser;
   };

@@ -6,7 +6,7 @@ Roadside AAA is a production-grade full-stack roadside vehicle assistance and me
 
 ## Overview
 
-Roadside AAA connects stranded motorists with verified nearby mechanics in minutes. The platform supports instant emergency booking, live GPS route tracking, automated mechanic dispatching, transparent invoice estimates, and partner verification management.
+Roadside AAA connects stranded motorists with verified nearby mechanics. Customers submit vehicle, fault, phone, and location details; online mechanics receive nearby orders, review a server-calculated approximate distance and assistance amount, and accept or reject. Assigned jobs support private location updates and status tracking.
 
 ---
 
@@ -22,18 +22,17 @@ Roadside AAA connects stranded motorists with verified nearby mechanics in minut
 
 ### 1. Customer
 - Save and manage multiple vehicles (Car, Bike, SUV, EV).
-- Request emergency roadside assistance with live geolocation detection.
-- Browse nearby top-rated verified mechanics.
-- Track mechanic arrival live with real-time status updates and interactive route maps.
-- Contact mechanic via call/chat, preview transparent line-item estimates, and leave service reviews.
+- Request roadside help with vehicle and fault details, a manually entered address, and optional GPS coordinates.
+- View the booking time, current status, and booking history without an estimated amount.
+- View the assigned mechanic's name, phone number, latest shared location, and booking progress.
 
 ### 2. Mechanic
 - Toggle Online 🟢 / Offline 🔴 availability status.
 - Receive instant real-time audio/visual job dispatch alerts for nearby breakdowns.
 - Accept or reject incoming service requests.
-- Stream live GPS location to customer during active jobs.
-- Progress job through workflow stages (**Accepted** → **On The Way** → **Arrived** → **Repair Started** → **Completed**).
-- Track daily earnings, job count, and customer ratings.
+- Share GPS location while online and during assigned active jobs.
+- Progress work through **Mechanic accepted** → **Mechanic travelling** → **Mechanic arrived** → **Work in progress** → **Booking completed**.
+- Review completed jobs, approximate earnings, and payment status.
 
 ### 3. Admin
 - Platform-wide operational dashboard with live KPI counters (Users, Active Mechanics, Live Requests, Revenue, Completion Rate).
@@ -55,9 +54,9 @@ Roadside AAA connects stranded motorists with verified nearby mechanics in minut
 
 ### Real-Time Socket.IO Channels:
 - `user:<userId>` — Personal notification stream for status updates and system alerts.
-- `mechanics` — Dispatch room broadcasting new emergency requests to online mechanics.
-- `booking:<bookingId>` — Private tracking channel for customer and assigned mechanic.
-  - Events: `status_update`, `mechanic_location`, `joined_booking`.
+- `user:<userId>` — Private status and location updates for that customer or assigned mechanic; new-order notifications go only to verified online mechanics within the dispatch radius.
+- `booking:<bookingId>` — Authorized status subscription. Status broadcasts to this room contain only the booking ID and status; private customer/mechanic rooms receive permitted booking details.
+  - Events: `status_update`, `mechanic_location`, `new_booking`, `joined_booking`.
 
 ---
 
@@ -101,19 +100,14 @@ RATE_LIMIT_WINDOW_MS=900000
 RATE_LIMIT_MAX=1000
 AUTH_RATE_LIMIT_WINDOW_MS=900000
 AUTH_RATE_LIMIT_MAX=20
-OTP_HASH_SECRET=replace-with-a-random-secret-at-least-32-characters
-OTP_REQUEST_RATE_LIMIT_WINDOW_MS=900000
-OTP_REQUEST_RATE_LIMIT_MAX=5
-OTP_VERIFY_RATE_LIMIT_WINDOW_MS=900000
-OTP_VERIFY_RATE_LIMIT_MAX=15
-SMS_PROVIDER=disabled
-TWILIO_ACCOUNT_SID=
-TWILIO_AUTH_TOKEN=
-TWILIO_FROM_NUMBER=
+ASSISTANCE_BASE_FEE=300
+ASSISTANCE_PER_KM_RATE=40
+DISPATCH_RADIUS_KM=50
 ```
 
-OTP registration is disabled until a real SMS provider is configured. For local SMS testing, set `SMS_PROVIDER=twilio`, fill in the Twilio values, and use a unique secret generated with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` for `OTP_HASH_SECRET`. Never use test credentials or a mock SMS provider in production.
-Before starting the backend against a database for the first time, run `npm --prefix backend run build` followed by `npm --prefix backend run migrate:auth-schema`.
+The base fee, per-kilometre rate, and dispatch radius are configurable. The backend calculates a mechanic's approximate order amount only when both the customer coordinates and a recent mechanic GPS location are available. The customer never receives that estimate, and no payment is charged automatically.
+
+Registration and login use a mobile number with country code and password. Authentication does not require OTP, Twilio, or any SMS configuration. No database migration is needed; existing user records and indexes are left unchanged.
 
 ##### Frontend (`frontend/.env.local`):
 ```env
@@ -136,11 +130,11 @@ The seed script deletes existing application data and creates demo accounts. Use
 
 These credentials are for local development only. Do not use them in a deployed environment.
 
-| Role | Email | Password | Description |
+| Role | Mobile number | Password | Description |
 | :--- | :--- | :--- | :--- |
-| **Customer** | `customer@roadsideaaa.com` | `Passw0rd!` | Priya Sharma (Saved SUV) |
-| **Mechanic** | `mechanic@roadsideaaa.com` | `Passw0rd!` | Arjun Mehta (Verified Partner) |
-| **Admin** | `admin@roadsideaaa.com` | `Passw0rd!` | Platform Administrator |
+| **Customer** | `+919876543210` | `Passw0rd!` | Priya Sharma (Saved SUV) |
+| **Mechanic** | `+919812345678` | `Passw0rd!` | Arjun Mehta (Verified Partner) |
+| **Admin** | `+910000000001` | `Passw0rd!` | Platform Administrator |
 
 ---
 
@@ -163,10 +157,8 @@ Frontend opens on `http://localhost:3000`.
 ## API Overview
 
 ### Authentication (`/api/auth`)
-- `POST /api/auth/otp/request` — Send a six-digit registration OTP by SMS
-- `POST /api/auth/otp/verify` — Verify the OTP and receive a one-time registration token
-- `POST /api/auth/register` — Create a customer/mechanic account using the verified registration token
-- `POST /api/auth/login` — Login by verified mobile number or an existing email address; receive JWT access & refresh tokens
+- `POST /api/auth/register` — Create a customer/mechanic account with name, mobile number, password, and role
+- `POST /api/auth/login` — Login with mobile number and password; receive JWT access & refresh tokens
 - `POST /api/auth/refresh` — Refresh access token
 - `GET /api/auth/profile` — Get logged-in user profile
 
@@ -180,12 +172,13 @@ Frontend opens on `http://localhost:3000`.
 - `POST /api/booking` — Create roadside assistance request
 - `GET /api/booking/history` — Get booking history for current role
 - `GET /api/booking/:id` — Get single booking tracking details
-- `PUT /api/booking/:id/status` — Apply a role-authorized booking status transition
+- `PUT /api/booking/:id/status` — Apply a role-authorized booking status transition; mechanic completion requires `finalServiceAmount`
 - `POST /api/booking/:id/reject` — Reject an available request as a verified mechanic
 
 ### Mechanics (`/api/mechanics`)
 - `GET /api/mechanics` — List nearby verified mechanics (with GeoJSON `$near` sorting)
 - `GET /api/mechanics/me` — Get mechanic partner profile
+- `GET /api/mechanics/earnings` — Get completed jobs, recorded earnings, booking dates, and payment statuses
 - `PUT /api/mechanics/status` — Toggle online/offline availability
 - `PUT /api/mechanics/location` — Broadcast current GPS location
 
@@ -195,7 +188,9 @@ Frontend opens on `http://localhost:3000`.
 - `GET /api/admin/verification-requests` — List mechanics awaiting review
 - `PUT /api/admin/verify-mechanic/:id` — Approve or reject mechanic verification
 
-Protected API requests check the account's current database status and role as well as the JWT. Customers can only cancel their own unassigned requests; mechanics must be verified to go online, view open requests, accept or reject them, and can only advance jobs assigned to them. Open requests conceal customer contact and vehicle details until accepted. Admin routes require an admin account; public registration only creates customer or mechanic accounts.
+Protected API requests check the account's current database status and role as well as the JWT. Customers can only view their own bookings and cancel their own unassigned requests. Mechanics must be verified and online to receive or act on nearby open orders, and only the assigned mechanic can advance an accepted booking. Open orders omit customer contact details; customer and mechanic GPS coordinates are never fabricated, and stale mechanic coordinates do not produce a distance or estimate. Booking status changes are stored in booking history. Admin routes require an admin account; public registration only creates customer or mechanic accounts.
+
+Pre-acceptance distance and assistance amounts are approximate backend calculations shown only to mechanics reviewing available orders. On completion, the assigned mechanic records the actual final service amount; earnings use that amount without commission. It is not auto-charged, and customer booking responses do not expose either approximate or final amounts.
 
 ---
 
@@ -213,24 +208,33 @@ Create a Blueprint deployment from the repository using `render.yaml`. When prom
 - `CLIENT_ORIGIN`: the exact Vercel origin, such as `https://your-project.vercel.app` (no trailing slash)
 - `MONGO_URI`: the MongoDB Atlas connection string
 - `JWT_SECRET` and `JWT_REFRESH_SECRET`: separate, random secrets of at least 32 characters; production startup rejects missing or identical secrets
-- `OTP_HASH_SECRET`: a separate random secret of at least 32 characters
-- `SMS_PROVIDER=twilio`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_FROM_NUMBER`: Twilio account credentials and an SMS-enabled E.164 sender number
 
-Set the Twilio values as Render environment secrets; do not put credentials in the repository or Vercel. Render supplies `PORT` automatically. The backend requires SMS configuration, explicit `MONGO_URI`, and an HTTPS `CLIENT_ORIGIN` in production. After the first deployment, open the Render Shell for the backend service and run `npm run migrate:auth-schema` from its `backend` directory. This one-time migration preserves existing users, converts the unique email index to sparse (so new accounts can omit email), and installs the unique verified-phone index. Complete it before accepting registrations. Then verify `https://<your-api>.onrender.com/health` returns an `ok` status.
+Render supplies `PORT` automatically. The backend requires explicit `MONGO_URI`, JWT secrets, and an HTTPS `CLIENT_ORIGIN` in production. Authentication setup does not require an SMS provider or database migration. Existing accounts remain in place and can log in using their stored mobile number and password. Then verify `https://<your-api>.onrender.com/health` returns an `ok` status.
 
 ### 4. Connect and redeploy the frontend
 In Vercel, set `NEXT_PUBLIC_API_URL` to `https://<your-api>.onrender.com/api`, then redeploy. The frontend uses this API URL for both REST and Socket.IO connections.
 
-### OTP integration test
-With a local MongoDB instance, run the API build and OTP integration test from the repository root:
+### Authentication integration test
+With a local MongoDB instance, run the API build and auth integration test from the repository root. The test only operates on the dedicated `roadside-aaa-auth-test` database and clears test accounts in that database:
 
 ```powershell
 npm --prefix backend run build
-$env:TEST_MONGO_URI = "mongodb://127.0.0.1:27017/roadside-aaa-otp-test"
-npm --prefix backend run test:auth-otp
+$env:TEST_MONGO_URI = "mongodb://127.0.0.1:27017/roadside-aaa-auth-test"
+npm --prefix backend run test:auth
 ```
 
-The test refuses to run against any database other than `roadside-aaa-otp-test`, intercepts the Twilio HTTP request, and clears test records. It covers OTP delivery and verification rules, duplicate numbers, both registration roles, mobile and legacy email login, role-protected endpoints, admin mechanic verification, booking authorization, and persisted mechanic rejections; it does not send real SMS.
+It covers direct customer/mechanic registration, password hashing, duplicate mobile numbers, admin registration rejection, mobile/password login, role-protected backend endpoints, and the absence of OTP endpoints.
+
+### Booking workflow integration test
+The booking workflow suite requires a reachable MongoDB instance and uses only the dedicated `roadside-aaa-booking-test` database. It creates unique test accounts and booking data, then removes only records tied to those test account IDs; it never drops a database or runs migrations. Do not point `TEST_MONGO_URI` at production or a database containing application data.
+
+```powershell
+$env:TEST_MONGO_URI = "mongodb://127.0.0.1:27017/roadside-aaa-booking-test"
+npm --prefix backend run test:booking-workflow
+Remove-Item Env:\TEST_MONGO_URI
+```
+
+The suite exercises online/offline order notifications, concurrent acceptance, customer/mechanic/admin access boundaries, authorized live-location delivery, completion amount validation, and earnings based on the final service amount. A separate `npm --prefix backend run test:booking-rules` command checks booking validation, optional coordinates, and estimate calculation without a database.
 
 ---
 

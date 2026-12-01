@@ -27,11 +27,11 @@ async function runSection9Tests() {
 
   try {
     // TEST 1: Customer Login
-    console.log("Step 1: Authenticating Customer (customer@roadsideaaa.com)...");
+    console.log("Step 1: Authenticating Customer (+919876543210)...");
     const custLoginRes = await fetch(`${API_URL}/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: "customer@roadsideaaa.com", password: "Passw0rd!" }),
+      body: JSON.stringify({ phone: "+919876543210", password: "Passw0rd!" }),
     });
     const custLoginData = await custLoginRes.json();
     console.log("Customer Auth Response:", custLoginRes.status, custLoginData);
@@ -39,11 +39,11 @@ async function runSection9Tests() {
     console.log("✓ Customer authenticated successfully.");
 
     // TEST 2: Mechanic Login
-    console.log("\nStep 2: Authenticating Mechanic (mechanic@roadsideaaa.com)...");
+    console.log("\nStep 2: Authenticating Mechanic (+919812345678)...");
     const mechLoginRes = await fetch(`${API_URL}/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: "mechanic@roadsideaaa.com", password: "Passw0rd!" }),
+      body: JSON.stringify({ phone: "+919812345678", password: "Passw0rd!" }),
     });
     const mechLoginData = await mechLoginRes.json();
     const mechToken = mechLoginData.accessToken || mechLoginData.token;
@@ -149,7 +149,7 @@ async function runSection9Tests() {
         "Content-Type": "application/json",
         Authorization: `Bearer ${mechToken}`,
       },
-      body: JSON.stringify({ status: "Completed" }),
+      body: JSON.stringify({ status: "Completed", finalServiceAmount: 1200 }),
     });
     await new Promise((r) => setTimeout(r, 600));
 
@@ -168,7 +168,6 @@ async function runSection9Tests() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         name: "Unauthorized Person",
-        email: `unauthorized_${Date.now()}@example.com`,
         password: "Passw0rd!",
         phone: "+919800000000",
         role: "customer",

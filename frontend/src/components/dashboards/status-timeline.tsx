@@ -3,17 +3,23 @@ import { Badge } from "@/components/ui/badge";
 import type { ServiceStatus } from "@/types";
 
 const trackingFlowSteps = [
-  "Requested",
-  "Accepted",
-  "On The Way",
-  "Arrived",
-  "Repair Started",
-  "Completed",
+  "Waiting for mechanic",
+  "Mechanic accepted",
+  "Mechanic travelling",
+  "Mechanic arrived",
+  "Work in progress",
+  "Work completed",
+  "Booking completed",
 ] as const;
 
 function normalizeStatus(status: ServiceStatus): string {
-  if (status === "Mechanic On The Way") return "On The Way";
-  if (status === "Repair Completed" || status === "Payment Pending") return "Completed";
+  if (status === "Requested") return "Waiting for mechanic";
+  if (status === "Accepted") return "Mechanic accepted";
+  if (status === "Mechanic On The Way") return "Mechanic travelling";
+  if (status === "Arrived") return "Mechanic arrived";
+  if (status === "Repair Started") return "Work in progress";
+  if (status === "Repair Completed") return "Work completed";
+  if (status === "Completed" || status === "Payment Pending") return "Booking completed";
   return status;
 }
 

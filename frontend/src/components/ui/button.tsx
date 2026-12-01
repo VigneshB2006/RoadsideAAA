@@ -6,14 +6,14 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex h-11 items-center justify-center gap-2 rounded-lg px-5 text-sm font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-55",
+  "inline-flex h-11 items-center justify-center gap-2 rounded-lg px-5 text-sm font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-55",
   {
     variants: {
       variant: {
-        primary: "bg-primary text-primary-foreground shadow-lg shadow-blue-500/20 hover:-translate-y-0.5 hover:bg-blue-700",
-        secondary: "bg-secondary text-secondary-foreground shadow-lg shadow-slate-900/15 hover:-translate-y-0.5 hover:bg-slate-800",
-        accent: "bg-accent text-accent-foreground shadow-lg shadow-amber-500/20 hover:-translate-y-0.5 hover:bg-amber-400",
-        outline: "border bg-background text-foreground hover:-translate-y-0.5 hover:bg-muted",
+        primary: "bg-primary text-primary-foreground shadow-sm shadow-blue-900/10 hover:bg-blue-700",
+        secondary: "bg-secondary text-secondary-foreground shadow-sm hover:bg-blue-950",
+        accent: "bg-accent text-accent-foreground shadow-sm hover:bg-blue-100",
+        outline: "border bg-white text-foreground hover:bg-blue-50",
         ghost: "text-foreground hover:bg-muted",
         danger: "bg-danger text-white shadow-lg shadow-red-500/20 hover:bg-red-600",
       },

@@ -20,19 +20,14 @@ import { useAuth } from "@/lib/auth-context";
 
 const navigationByRole: Record<UserRole, { href: string; label: string }[]> = {
   customer: [
-    { href: "/dashboard/customer", label: "Overview" },
-    { href: "/booking", label: "Book assistance" },
-    { href: "/dashboard/customer#vehicles", label: "My vehicles" },
-    { href: "/dashboard/customer#bookings", label: "My bookings" },
-    { href: "/tracking", label: "Live tracking" },
+    { href: "/dashboard/customer#book-assistance", label: "Book Assistance" },
+    { href: "/dashboard/customer#current-booking", label: "Current Booking" },
+    { href: "/dashboard/customer#booking-history", label: "Booking History" },
+    { href: "/dashboard/customer#profile", label: "Profile" },
   ],
   mechanic: [
-    { href: "/dashboard/mechanic", label: "Overview" },
-    { href: "/dashboard/mechanic#requests", label: "Incoming requests" },
-    { href: "/dashboard/mechanic#jobs", label: "Current jobs" },
-    { href: "/dashboard/mechanic#availability", label: "Availability" },
+    { href: "/dashboard/mechanic#orders", label: "Orders" },
     { href: "/dashboard/mechanic#earnings", label: "Earnings" },
-    { href: "/dashboard/mechanic#history", label: "Job history" },
   ],
   admin: [
     { href: "/dashboard/admin", label: "Overview" },
@@ -48,9 +43,9 @@ export function DashboardShell({ title, subtitle, role, icon: Icon, ctaHref, cta
   const pathname = usePathname();
 
   return (
-    <main className="min-h-screen bg-background">
+    <main className="dashboard-enter min-h-screen bg-background">
       <section className="border-b bg-card/55">
-        <div className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-8 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
+        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-5 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
           <div className="flex items-start gap-4">
             <span className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-primary text-white shadow-lg shadow-blue-500/20">
               <Icon className="h-6 w-6" aria-hidden="true" />
@@ -64,8 +59,8 @@ export function DashboardShell({ title, subtitle, role, icon: Icon, ctaHref, cta
                   </span>
                 ) : null}
               </div>
-              <h1 className="mt-3 text-3xl font-semibold tracking-normal text-foreground">{title}</h1>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">{subtitle}</p>
+              <h1 className="mt-2 text-2xl font-semibold tracking-normal text-foreground sm:text-3xl">{title}</h1>
+              <p className="mt-1 max-w-2xl text-sm leading-5 text-muted-foreground">{subtitle}</p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -82,18 +77,19 @@ export function DashboardShell({ title, subtitle, role, icon: Icon, ctaHref, cta
         </div>
       </section>
       {user ? (
-        <nav className="border-b bg-card/35" aria-label={`${role} dashboard navigation`}>
+        <nav className="border-b border-blue-900 bg-secondary" aria-label={`${role} dashboard navigation`}>
           <div className="mx-auto flex max-w-7xl gap-2 overflow-x-auto px-4 py-2 sm:px-6 lg:px-8">
             {navigationByRole[user.role].map((item) => {
-              const isOverview = !item.href.includes("#") && pathname === item.href;
+              const isOverview = pathname === item.href.split("#")[0] &&
+                (!item.href.includes("#") || (typeof window !== "undefined" && window.location.hash === item.href.slice(item.href.indexOf("#"))));
               return (
                 <Link
                   key={item.href}
                   href={item.href}
                   className={`shrink-0 rounded-lg px-3 py-2 text-sm font-medium transition ${
                     isOverview
-                      ? "bg-primary text-primary-foreground"
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                      ? "bg-white text-secondary"
+                      : "text-blue-100 hover:bg-white/10 hover:text-white"
                   }`}
                 >
                   {item.label}
@@ -103,7 +99,7 @@ export function DashboardShell({ title, subtitle, role, icon: Icon, ctaHref, cta
           </div>
         </nav>
       ) : null}
-      <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">{children}</section>
+      <section className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">{children}</section>
     </main>
   );
 }

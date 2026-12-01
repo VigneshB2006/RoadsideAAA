@@ -30,7 +30,7 @@ async function runSection10Suite() {
     // PART 1: CUSTOMER FLOW TEST
     // ---------------------------------------------------------
     console.log("--- PART 1: CUSTOMER FLOW ---");
-    const testCustEmail = `cust_e2e_${Date.now()}@roadsideaaa.com`;
+    const testCustPhone = `+9198${Date.now().toString().slice(-8)}`;
 
     // 1. Customer Registration
     console.log("1. Registering new customer...");
@@ -39,9 +39,8 @@ async function runSection10Suite() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         name: "Ananya E2E",
-        email: testCustEmail,
         password: "Passw0rd!",
-        phone: "+919876500111",
+        phone: testCustPhone,
         role: "customer",
       }),
     });
@@ -53,7 +52,7 @@ async function runSection10Suite() {
     const loginRes = await fetch(`${API_URL}/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: testCustEmail, password: "Passw0rd!" }),
+      body: JSON.stringify({ phone: testCustPhone, password: "Passw0rd!" }),
     });
     const loginData = await loginRes.json();
     const custToken = loginData.accessToken;
@@ -137,7 +136,7 @@ async function runSection10Suite() {
     const mechLoginRes = await fetch(`${API_URL}/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: "mechanic@roadsideaaa.com", password: "Passw0rd!" }),
+      body: JSON.stringify({ phone: "+919812345678", password: "Passw0rd!" }),
     });
     const mechLoginData = await mechLoginRes.json();
     const mechToken = mechLoginData.accessToken;
@@ -219,7 +218,7 @@ async function runSection10Suite() {
         "Content-Type": "application/json",
         Authorization: `Bearer ${mechToken}`,
       },
-      body: JSON.stringify({ status: "Completed" }),
+      body: JSON.stringify({ status: "Completed", finalServiceAmount: 1200 }),
     });
     await new Promise((r) => setTimeout(r, 400));
 
@@ -235,7 +234,7 @@ async function runSection10Suite() {
     const adminLoginRes = await fetch(`${API_URL}/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: "admin@roadsideaaa.com", password: "Passw0rd!" }),
+      body: JSON.stringify({ phone: "+910000000001", password: "Passw0rd!" }),
     });
     const adminLoginData = await adminLoginRes.json();
     const adminToken = adminLoginData.accessToken;
@@ -280,7 +279,6 @@ async function runSection10Suite() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         name: "Customer Two",
-        email: `cust2_${Date.now()}@example.com`,
         password: "Passw0rd!",
         phone: "+919876599999",
         role: "customer",

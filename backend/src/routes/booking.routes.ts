@@ -7,8 +7,8 @@ import { bookingSchema, bookingStatusSchema } from "../utils/schemas";
 export const bookingRoutes = Router();
 
 bookingRoutes.use(authenticate);
-bookingRoutes.post("/", authorize("customer", "admin"), validate(bookingSchema), createBooking);
+bookingRoutes.post("/", authorize("customer"), validate(bookingSchema), createBooking);
 bookingRoutes.get("/history", authorize("customer", "mechanic", "admin"), bookingHistory);
 bookingRoutes.post("/:id/reject", authorize("mechanic"), rejectBooking);
 bookingRoutes.get("/:id", authorize("customer", "mechanic", "admin"), getBookingById);
-bookingRoutes.put("/:id/status", authorize("customer", "mechanic", "admin"), validate(bookingStatusSchema), updateBookingStatus);
+bookingRoutes.put("/:id/status", authorize("customer", "mechanic"), validate(bookingStatusSchema), updateBookingStatus);

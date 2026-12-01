@@ -7,7 +7,9 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json",
     "migrate:auth-schema": "node dist/scripts/migrate-auth-schema.js",
-    "test:auth-otp": "tsx src/seed/test_auth_otp.ts",
+    "test:auth": "tsx src/seed/test_auth.ts",
+    "test:booking-rules": "tsx src/seed/test_booking_rules.ts",
+    "test:booking-workflow": "tsx src/seed/test_booking_workflow.ts",
     "start": "node dist/server.js",
     "seed": "tsx src/seed/seed.ts"
   },

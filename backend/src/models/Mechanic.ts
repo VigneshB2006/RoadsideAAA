@@ -25,8 +25,8 @@ const mechanicSchema = new Schema(
     earningsToday: { type: Number, default: 0 },
     totalEarnings: { type: Number, default: 0 },
     currentLocation: {
-      type: { type: String, enum: ["Point"], default: "Point" },
-      coordinates: { type: [Number], default: [77.5946, 12.9716] },
+      type: { type: String, enum: ["Point"], default: undefined },
+      coordinates: { type: [Number], default: undefined },
       address: String,
       updatedAt: Date,
     },

@@ -1,12 +1,10 @@
 import mongoose from "mongoose";
 import { connectDatabase } from "../config/db";
-import { RegistrationOtp } from "../models/RegistrationOtp";
 import { User } from "../models/User";
 
 export async function runAuthSchemaMigration() {
   await connectDatabase();
   await User.init();
-  await RegistrationOtp.init();
 
   const indexes = await User.collection.indexes();
   const emailIndex = indexes.find((index) => index.key.email === 1);

@@ -27,6 +27,14 @@ userSchema.index(
     name: "phone_verified_unique",
   },
 );
+userSchema.index(
+  { email: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { email: { $type: "string" } },
+    name: "email_present_unique",
+  },
+);
 
 export type UserDocument = InferSchemaType<typeof userSchema> & { _id: Types.ObjectId };
 export const User = model("User", userSchema);

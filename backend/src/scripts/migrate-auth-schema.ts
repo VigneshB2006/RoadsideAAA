@@ -7,12 +7,30 @@ export async function runAuthSchemaMigration() {
   await User.init();
 
   const indexes = await User.collection.indexes();
-  const emailIndex = indexes.find((index) => index.key.email === 1);
-  if (emailIndex?.name && (emailIndex.unique !== true || emailIndex.sparse !== true)) {
-    await User.collection.dropIndex(emailIndex.name);
+  const emailIndexes = indexes.filter(
+    (index) => Object.keys(index.key).length === 1 && index.key.email === 1,
+  );
+  const hasCorrectEmailIndex = emailIndexes.some(
+    (index) => index.name === "email_present_unique" &&
+      index.unique === true &&
+      index.partialFilterExpression?.email?.$type === "string",
+  );
+  if (!hasCorrectEmailIndex) {
+    await User.collection.createIndex(
+      { email: 1 },
+      {
+        name: "email_present_unique",
+        unique: true,
+        partialFilterExpression: { email: { $type: "string" } },
+      },
+    );
+  }
+  for (const index of emailIndexes) {
+    if (index.name && index.name !== "email_present_unique") {
+      await User.collection.dropIndex(index.name);
+    }
   }
 
-  await User.collection.createIndex({ email: 1 }, { name: "email_1", unique: true, sparse: true });
   await User.collection.createIndex({ role: 1 }, { name: "role_1" });
   await User.collection.createIndex(
     { phone: 1 },

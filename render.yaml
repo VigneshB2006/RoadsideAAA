@@ -4,6 +4,7 @@ services:
     runtime: node
     rootDir: backend
     buildCommand: npm ci && npm run build
+    releaseCommand: npm run migrate:auth-schema
     startCommand: npm run start
     healthCheckPath: /health
     envVars:

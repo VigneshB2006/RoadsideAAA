@@ -24,8 +24,17 @@ function sanitizeUser(user: { _id: unknown; name: string; email?: string | null;
   };
 }
 
-function isDuplicateKeyError(error: unknown): error is { code: number } {
+function isDuplicateKeyError(error: unknown): error is {
+  code: number;
+  keyPattern?: Record<string, unknown>;
+  keyValue?: Record<string, unknown>;
+} {
   return typeof error === "object" && error !== null && "code" in error && error.code === 11000;
+}
+
+function isDuplicatePhoneError(error: { keyPattern?: Record<string, unknown>; keyValue?: Record<string, unknown> }) {
+  const duplicateFields = error.keyPattern || error.keyValue;
+  return Boolean(duplicateFields && Object.prototype.hasOwnProperty.call(duplicateFields, "phone"));
 }
 
 export const register = asyncHandler(async (req, res) => {
@@ -38,7 +47,12 @@ export const register = asyncHandler(async (req, res) => {
   };
 
   if (await User.exists({ phone })) {
-    throw new ApiError(409, "Mobile number is already registered. Please log in.");
+    throw new ApiError(
+      409,
+      "Mobile number is already registered. Please log in.",
+      undefined,
+      "PHONE_ALREADY_REGISTERED",
+    );
   }
 
   const passwordHash = await bcrypt.hash(password, 12);
@@ -50,7 +64,20 @@ export const register = asyncHandler(async (req, res) => {
     role,
   }).catch((error: unknown) => {
     if (isDuplicateKeyError(error)) {
-      throw new ApiError(409, "Mobile number is already registered. Please log in.");
+      if (isDuplicatePhoneError(error)) {
+        throw new ApiError(
+          409,
+          "Mobile number is already registered. Please log in.",
+          undefined,
+          "PHONE_ALREADY_REGISTERED",
+        );
+      }
+      throw new ApiError(
+        409,
+        "Registration could not be completed because of a conflicting user record.",
+        undefined,
+        "REGISTRATION_CONFLICT",
+      );
     }
     throw error;
   });

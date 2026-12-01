@@ -209,13 +209,13 @@ Create a Blueprint deployment from the repository using `render.yaml`. When prom
 - `MONGO_URI`: the MongoDB Atlas connection string
 - `JWT_SECRET` and `JWT_REFRESH_SECRET`: separate, random secrets of at least 32 characters; production startup rejects missing or identical secrets
 
-Render supplies `PORT` automatically. The backend requires explicit `MONGO_URI`, JWT secrets, and an HTTPS `CLIENT_ORIGIN` in production. Authentication setup does not require an SMS provider or database migration. Existing accounts remain in place and can log in using their stored mobile number and password. Then verify `https://<your-api>.onrender.com/health` returns an `ok` status.
+Render supplies `PORT` automatically. The backend requires explicit `MONGO_URI`, JWT secrets, and an HTTPS `CLIENT_ORIGIN` in production. The Render release step runs an idempotent auth-index migration: it preserves email uniqueness for actual email strings, allows accounts without email, and keeps phone uniqueness scoped to verified numbers. It does not modify user documents. Authentication does not require an SMS provider. Existing accounts remain in place and can log in using their stored mobile number and password. Then verify `https://<your-api>.onrender.com/health` returns an `ok` status.
 
 ### 4. Connect and redeploy the frontend
 In Vercel, set `NEXT_PUBLIC_API_URL` to `https://<your-api>.onrender.com/api`, then redeploy. The frontend uses this API URL for both REST and Socket.IO connections.
 
 ### Authentication integration test
-With a local MongoDB instance, run the API build and auth integration test from the repository root. The test only operates on the dedicated `roadside-aaa-auth-test` database and clears test accounts in that database:
+With a local MongoDB instance, run the API build and auth integration test from the repository root. The test only operates on the dedicated `roadside-aaa-auth-test` database and removes only the unique fixture accounts created during that run:
 
 ```powershell
 npm --prefix backend run build
@@ -223,7 +223,16 @@ $env:TEST_MONGO_URI = "mongodb://127.0.0.1:27017/roadside-aaa-auth-test"
 npm --prefix backend run test:auth
 ```
 
-It covers direct customer/mechanic registration, password hashing, duplicate mobile numbers, admin registration rejection, mobile/password login, role-protected backend endpoints, and the absence of OTP endpoints.
+It covers direct customer/mechanic registration, password hashing, duplicate mobile numbers, admin registration rejection, mobile/password login, role-protected backend endpoints, and the absence of OTP endpoints. It also runs the safe index migration before creating test accounts.
+
+### Registration duplicate-index regression test
+Run the isolated registration regression suite in a disposable local MongoDB database. It verifies two distinct numbers and a repeated number, exercises the safe index migration against an intentionally misconfigured optional-email index, and removes only its two uniquely generated test accounts:
+
+```powershell
+$env:TEST_MONGO_URI = "mongodb://127.0.0.1:27017/roadside-aaa-registration-test"
+npm --prefix backend run test:registration
+Remove-Item Env:\TEST_MONGO_URI
+```
 
 ### Booking workflow integration test
 The booking workflow suite requires a reachable MongoDB instance and uses only the dedicated `roadside-aaa-booking-test` database. It creates unique test accounts and booking data, then removes only records tied to those test account IDs; it never drops a database or runs migrations. Do not point `TEST_MONGO_URI` at production or a database containing application data.

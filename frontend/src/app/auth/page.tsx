@@ -111,10 +111,11 @@ export default function AuthPage() {
     } catch (err) {
       if (axios.isAxiosError(err)) {
         const status = err.response?.status;
-        const msg = (err.response?.data as { message?: string })?.message;
+        const responseData = err.response?.data as { message?: string; code?: string } | undefined;
+        const msg = responseData?.message;
         if (status === 429) {
           setErrorMsg(msg || "Too many requests. Please wait before trying again.");
-        } else if (status === 409 || msg?.includes("registered")) {
+        } else if (responseData?.code === "PHONE_ALREADY_REGISTERED") {
           setErrorMsg(msg || "Mobile number is already registered. Please log in.");
         } else {
           setErrorMsg(msg || "Registration failed. Please try again.");

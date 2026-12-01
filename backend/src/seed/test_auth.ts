@@ -19,24 +19,32 @@ async function runAuthTests() {
     AUTH_RATE_LIMIT_MAX: "100",
   });
 
-  const [{ app }, { connectDatabase }, { User }, { Mechanic }, bcrypt] = await Promise.all([
+  const [{ app }, { connectDatabase }, { User }, { Mechanic }, { runAuthSchemaMigration }, bcrypt] = await Promise.all([
     import("../app.js"),
     import("../config/db.js"),
     import("../models/User.js"),
     import("../models/Mechanic.js"),
+    import("../scripts/migrate-auth-schema.js"),
     import("bcryptjs"),
   ]);
   let server: ReturnType<typeof createServer> | undefined;
+  const runTag = `${Date.now().toString().slice(-7)}${Math.floor(Math.random() * 10)}`;
+  const testPhones = [`+1555${runTag}01`, `+1555${runTag}02`, `+1555${runTag}03`];
+  let ownsTestPhones = false;
 
   try {
     await connectDatabase();
-    await Promise.all([User.deleteMany({}), Mechanic.deleteMany({})]);
+    await runAuthSchemaMigration();
+    if (await User.exists({ phone: { $in: testPhones } })) {
+      throw new Error("Generated test phone numbers already exist; refusing to alter existing accounts.");
+    }
+    ownsTestPhones = true;
 
     const adminPassword = await bcrypt.hash("Passw0rd!", 12);
     await User.create({
       name: "Admin Operator",
-      email: "admin@roadsideaaa.com",
-      phone: "+910000000001",
+      email: `admin-${runTag}@roadsideaaa.test`,
+      phone: testPhones[0],
       passwordHash: adminPassword,
       role: "admin",
     });
@@ -65,14 +73,14 @@ async function runAuthTests() {
 
     const customerRegistration = await post("/register", {
       name: "Test Customer",
-      phone: "+15550000002",
+      phone: testPhones[1],
       password: "CustomerPassw0rd!",
       role: "customer",
     });
     assert.equal(customerRegistration.response.status, 201);
     const customerUser = customerRegistration.body.user as { id: string; role: string; phone: string };
     assert.equal(customerUser.role, "customer");
-    assert.equal(customerUser.phone, "+15550000002");
+    assert.equal(customerUser.phone, testPhones[1]);
     assert.equal(typeof customerRegistration.body.accessToken, "string");
     assert.equal(typeof customerRegistration.body.refreshToken, "string");
 
@@ -83,7 +91,7 @@ async function runAuthTests() {
 
     const mechanicRegistration = await post("/register", {
       name: "Test Mechanic",
-      phone: "+15550000003",
+      phone: testPhones[2],
       password: "MechanicPassw0rd!",
       role: "mechanic",
     });
@@ -100,7 +108,7 @@ async function runAuthTests() {
     })).response.status, 409);
     assert.equal((await post("/register", {
       name: "Duplicate Existing Admin",
-      phone: "+910000000001",
+      phone: testPhones[0],
       password: "AnotherPassw0rd!",
       role: "customer",
     })).response.status, 409);
@@ -117,7 +125,7 @@ async function runAuthTests() {
 
     const customerLogin = await post("/login", { phone: customerUser.phone, password: "CustomerPassw0rd!" });
     const mechanicLogin = await post("/login", { phone: mechanicUser.phone, password: "MechanicPassw0rd!" });
-    const adminLogin = await post("/login", { phone: "+910000000001", password: "Passw0rd!" });
+    const adminLogin = await post("/login", { phone: testPhones[0], password: "Passw0rd!" });
     assert.equal(customerLogin.response.status, 200);
     assert.equal(mechanicLogin.response.status, 200);
     assert.equal(adminLogin.response.status, 200);
@@ -143,7 +151,14 @@ async function runAuthTests() {
     if (server?.listening) {
       await new Promise<void>((resolve, reject) => server?.close((error) => error ? reject(error) : resolve()));
     }
-    await Promise.all([User.deleteMany({}), Mechanic.deleteMany({})]);
+    if (ownsTestPhones) {
+      const testUsers = await User.find({ phone: { $in: testPhones } }).select("_id");
+      const testUserIds = testUsers.map((user) => user._id);
+      await Promise.all([
+        Mechanic.deleteMany({ user: { $in: testUserIds } }),
+        User.deleteMany({ _id: { $in: testUserIds } }),
+      ]);
+    }
     await mongoose.disconnect();
   }
 }

@@ -13,6 +13,7 @@ export function errorHandler(error: Error, _req: Request, res: Response, _next: 
   res.status(statusCode).json({
     success: false,
     message: error.message || "Internal server error",
+    ...(error instanceof ApiError && error.code ? { code: error.code } : {}),
     details,
     stack: env.NODE_ENV === "production" ? undefined : error.stack,
   });

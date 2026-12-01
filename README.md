@@ -107,7 +107,7 @@ DISPATCH_RADIUS_KM=50
 
 The base fee, per-kilometre rate, and dispatch radius are configurable. The backend calculates a mechanic's approximate order amount only when both the customer coordinates and a recent mechanic GPS location are available. The customer never receives that estimate, and no payment is charged automatically.
 
-Registration and login use a mobile number with country code and password. Authentication does not require OTP, Twilio, or any SMS configuration. Render's pre-deploy command runs the safe auth-index migration described below; it changes indexes only and preserves existing user records.
+Registration and login use a mobile number with country code and password. Authentication does not require OTP, Twilio, or any SMS configuration. The auth-index migration is a manual, explicitly invoked operation; it changes indexes only and preserves existing user records.
 
 ##### Frontend (`frontend/.env.local`):
 ```env
@@ -197,7 +197,7 @@ Pre-acceptance distance and assistance amounts are approximate backend calculati
 ## Deployment Configuration
 
 ### 1. Create the database (MongoDB Atlas)
-Create a database user and database, then configure network access so Render can connect. Use a strong database password; URL-encode special characters in it when building `MONGO_URI`.
+Create a database user and database, then configure network access so Render can connect. Use a strong database password; URL-encode special characters in it when building `MONGO_URI`. Include the exact database name in the URI path. If the path is omitted, MongoDB selects the `test` database by default; do not change the path until you have confirmed which database contains the existing application records.
 
 ### 2. Deploy the frontend (Vercel)
 Import the repository into Vercel with the root directory set to `frontend` and the **Next.js** framework preset. Deploy once to get the final frontend URL; API requests will not work until the backend is deployed.
@@ -209,7 +209,34 @@ Create a Blueprint deployment from the repository using `render.yaml`. When prom
 - `MONGO_URI`: the MongoDB Atlas connection string
 - `JWT_SECRET` and `JWT_REFRESH_SECRET`: separate, random secrets of at least 32 characters; production startup rejects missing or identical secrets
 
-Render supplies `PORT` automatically. The backend requires explicit `MONGO_URI`, JWT secrets, and an HTTPS `CLIENT_ORIGIN` in production. The `render.yaml` `preDeployCommand` runs after the build and before the new backend process starts. It connects through the service's `MONGO_URI` and idempotently replaces the overbroad optional-email index with one unique only for string email values, while retaining verified-phone uniqueness. It changes index metadata only and does not modify user documents. Render currently supports `preDeployCommand` for paid web services; confirm the existing service plan and actual Render service settings before deployment. A successful backend deployment alone does not prove that the command ran; verify the pre-deploy logs. The app trusts one proxy hop in production for correct client IP/rate-limit behavior. Authentication does not require an SMS provider. Existing accounts remain in place and can log in using their stored mobile number and password. Then verify `https://<your-api>.onrender.com/health` returns an `ok` status.
+Render supplies `PORT` automatically. The backend requires explicit `MONGO_URI`, JWT secrets, and an HTTPS `CLIENT_ORIGIN` in production. The API and migration use the same `connectDatabase()` configuration and MongoDB URI; both target the same database and Mongoose `User` collection (`users`). With no database path in `MONGO_URI`, MongoDB selects the `test` database. The selected database is logged by name only, never with URI credentials. Render only supports `preDeployCommand` for paid web services, so this project does not configure it. The API reports stale email indexes at startup but continues serving; it never runs a migration automatically. The manual migration first supports a read-only inspection that lists the target database, collection, and actual indexes. After confirming that target is the intended production database, run the migration explicitly. It creates and verifies the partial unique email index before removing legacy non-sparse unique email indexes, then verifies and lists the final indexes. It changes index metadata only and does not modify users or bookings. The app trusts one proxy hop in production for correct client IP/rate-limit behavior. Authentication does not require an SMS provider. Existing accounts remain in place and can log in using their stored mobile number and password. Then verify `https://<your-api>.onrender.com/health` returns an `ok` status.
+
+#### Manual production auth-index migration
+
+The migration is not a Render pre-deploy command because Render supports `preDeployCommand` only for paid web services, private services, and background workers. Build and deploy the backend first; it will start even if the old index is present, and will log the index issue without changing the database. Then, from PowerShell in the repository root, build the current backend and enter the exact `MONGO_URI` configured for the Render API using the hidden prompt below. Do not paste the URI into a command or commit it. The process environment value takes precedence over `backend/.env`.
+
+```powershell
+npm --prefix backend run build
+$env:NODE_ENV = "development"
+$secureUri = Read-Host "Paste the Render MONGO_URI (hidden input)" -AsSecureString
+$uriPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureUri)
+try {
+    $env:MONGO_URI = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($uriPointer)
+} finally {
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($uriPointer)
+}
+npm --prefix backend run migrate:auth-schema:inspect
+```
+
+Inspect the printed database, collection, and index definitions before continuing. If the URI has no database path, the expected target is `test.users`; stop if that is not the database containing the existing application records. The inspection is read-only and can exit with status 1 when it finds the old index. Only after confirming the target, run the migration and inspect again:
+
+```powershell
+npm --prefix backend run migrate:auth-schema
+npm --prefix backend run migrate:auth-schema:inspect
+Remove-Item Env:\MONGO_URI, Env:\NODE_ENV
+```
+
+The final inspection should show `email_present_unique` with the string-email partial filter and no non-sparse unique email index such as `email_1`. The migration changes indexes only; it does not delete or update users, bookings, or other application records.
 
 ### 4. Connect and redeploy the frontend
 In Vercel, set `NEXT_PUBLIC_API_URL` to `https://<your-api>.onrender.com/api`, then redeploy. The frontend uses this API URL for both REST and Socket.IO connections.

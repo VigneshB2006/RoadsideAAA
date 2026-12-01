@@ -35,12 +35,57 @@ function reportMigrationFailure(error: unknown, operation: string) {
 
   console.error("[auth-schema-migration] failed", {
     operation,
+    database: mongoose.connection.name || "unknown",
+    collection: User.collection.collectionName,
     errorName,
     errorCode,
     errorCodeName,
     causeName,
     indexName,
   });
+}
+
+export async function verifyAuthSchemaIndexes() {
+  const indexes = await User.collection.indexes();
+  const emailIndexes = indexes.filter(
+    (index) => Object.keys(index.key).length === 1 && index.key.email === 1,
+  );
+  const hasCorrectEmailIndex = emailIndexes.some(
+    (index) => index.name === "email_present_unique" &&
+      index.unique === true &&
+      index.partialFilterExpression?.email?.$type === "string",
+  );
+  const obsoleteEmailIndexes = emailIndexes.filter(
+    (index) => index.name !== "email_present_unique" &&
+      index.unique === true &&
+      index.sparse !== true &&
+      !index.partialFilterExpression,
+  );
+  const issues: string[] = [];
+
+  if (!hasCorrectEmailIndex) {
+    issues.push("Missing corrected partial unique email index email_present_unique.");
+  }
+  if (obsoleteEmailIndexes.length > 0) {
+    issues.push(
+      `Obsolete non-sparse unique email index(es): ${
+        obsoleteEmailIndexes.map((index) => index.name ?? "unnamed").join(", ")
+      }.`,
+    );
+  }
+
+  return {
+    database: mongoose.connection.name || "unknown",
+    collection: User.collection.collectionName,
+    issues,
+    indexes: indexes.map((index) => ({
+      name: index.name ?? "unnamed",
+      key: index.key,
+      unique: index.unique ?? false,
+      sparse: index.sparse ?? false,
+      partialFilterExpression: index.partialFilterExpression ?? null,
+    })),
+  };
 }
 
 export async function runAuthSchemaMigration() {
@@ -71,8 +116,29 @@ export async function runAuthSchemaMigration() {
         },
       );
     }
-    for (const index of emailIndexes) {
-      if (index.name && index.name !== "email_present_unique") {
+
+    operation = "verify corrected email index before removing legacy indexes";
+    const indexesAfterCreate = await User.collection.indexes();
+    const correctedEmailIndex = indexesAfterCreate.find(
+      (index) => index.name === "email_present_unique" &&
+        index.key.email === 1 &&
+        index.unique === true &&
+        index.partialFilterExpression?.email?.$type === "string",
+    );
+    if (!correctedEmailIndex) {
+      throw new Error("Corrected partial unique email index was not present after creation.");
+    }
+
+    const obsoleteEmailIndexes = indexesAfterCreate.filter(
+      (index) => Object.keys(index.key).length === 1 &&
+        index.key.email === 1 &&
+        index.name !== "email_present_unique" &&
+        index.unique === true &&
+        index.sparse !== true &&
+        !index.partialFilterExpression,
+    );
+    for (const index of obsoleteEmailIndexes) {
+      if (index.name) {
         operation = `drop obsolete email index ${index.name}`;
         await User.collection.dropIndex(index.name);
       }
@@ -89,6 +155,12 @@ export async function runAuthSchemaMigration() {
         partialFilterExpression: { phoneVerified: true },
       },
     );
+    operation = "verify final User indexes";
+    const verification = await verifyAuthSchemaIndexes();
+    if (verification.issues.length > 0) {
+      throw new Error(verification.issues.join(" "));
+    }
+    return verification;
   } catch (error) {
     reportMigrationFailure(error, operation);
     throw error;
@@ -96,11 +168,33 @@ export async function runAuthSchemaMigration() {
 }
 
 async function main() {
+  const isDryRun = process.argv.includes("--dry-run");
   try {
-    await runAuthSchemaMigration();
+    if (isDryRun) {
+      await connectDatabase();
+      const verification = await verifyAuthSchemaIndexes();
+      console.log(
+        "[auth-schema-migration] read-only index inspection",
+        JSON.stringify(verification, null, 2),
+      );
+      if (verification.issues.length > 0) {
+        process.exitCode = 1;
+      }
+      return;
+    }
+
+    const verification = await runAuthSchemaMigration();
+    console.log(
+      "[auth-schema-migration] verified User indexes",
+      JSON.stringify(verification, null, 2),
+    );
     console.log("Auth schema indexes are ready.");
   } catch {
-    console.error("Auth schema migration failed; see the preceding safe diagnostic.");
+    console.error(
+      isDryRun
+        ? "Auth schema inspection failed; see the preceding safe diagnostic."
+        : "Auth schema migration failed; see the preceding safe diagnostic.",
+    );
     process.exitCode = 1;
   } finally {
     await mongoose.disconnect();

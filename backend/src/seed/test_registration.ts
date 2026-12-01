@@ -106,8 +106,27 @@ async function runRegistrationTests() {
     assert.equal(diagnosticText.includes(phones[1]), false);
     assert.doesNotMatch(diagnosticText, /RegistrationPassw0rd!/);
 
-    await runAuthSchemaMigration();
-    await runAuthSchemaMigration();
+    const firstMigration = await runAuthSchemaMigration();
+    const secondMigration = await runAuthSchemaMigration();
+    assert.equal(firstMigration.database, REQUIRED_TEST_DATABASE);
+    assert.equal(firstMigration.collection, "users");
+    assert.deepEqual(firstMigration.issues, []);
+    assert.equal(secondMigration.database, REQUIRED_TEST_DATABASE);
+    assert.equal(secondMigration.collection, "users");
+    assert.deepEqual(secondMigration.issues, []);
+    assert.equal(
+      firstMigration.indexes.some((index) =>
+        index.name === "email_present_unique" &&
+        index.unique &&
+        index.partialFilterExpression &&
+        "email" in index.partialFilterExpression &&
+        typeof index.partialFilterExpression.email === "object" &&
+        index.partialFilterExpression.email !== null &&
+        "$type" in index.partialFilterExpression.email &&
+        index.partialFilterExpression.email.$type === "string",
+      ),
+      true,
+    );
     const indexes = await User.collection.indexes();
     const emailIndex = indexes.find((index) => index.name === "email_present_unique");
     assert.equal(emailIndex?.unique, true);

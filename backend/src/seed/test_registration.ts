@@ -86,17 +86,34 @@ async function runRegistrationTests() {
     assert.equal(firstRegistration.response.status, 201);
     assert.equal(firstRegistration.body.user?.phone, phones[0], "API response must preserve the submitted phone number");
 
-    const preMigrationRegistration = await register("Registration Test Two", phones[1]);
+    const diagnostics: unknown[][] = [];
+    const originalConsoleError = console.error;
+    console.error = (...args: unknown[]) => diagnostics.push(args);
+    let preMigrationRegistration: Awaited<ReturnType<typeof register>>;
+    try {
+      preMigrationRegistration = await register("Registration Test Two", phones[1]);
+    } finally {
+      console.error = originalConsoleError;
+    }
     assert.equal(preMigrationRegistration.response.status, 409);
     assert.equal(preMigrationRegistration.body.code, "REGISTRATION_CONFLICT");
     assert.notEqual(preMigrationRegistration.body.code, "PHONE_ALREADY_REGISTERED");
+    const diagnosticText = JSON.stringify(diagnostics);
+    assert.match(diagnosticText, /"code":11000/);
+    assert.match(diagnosticText, /email_1/);
+    assert.match(diagnosticText, /"email"/);
+    assert.equal(diagnosticText.includes(phones[0]), false);
+    assert.equal(diagnosticText.includes(phones[1]), false);
+    assert.doesNotMatch(diagnosticText, /RegistrationPassw0rd!/);
 
+    await runAuthSchemaMigration();
     await runAuthSchemaMigration();
     const indexes = await User.collection.indexes();
     const emailIndex = indexes.find((index) => index.name === "email_present_unique");
     assert.equal(emailIndex?.unique, true);
     assert.equal(emailIndex?.partialFilterExpression?.email?.$type, "string");
     assert.equal(indexes.some((index) => index.name === "email_1"), false);
+    assert.equal(await User.countDocuments({ phone: phones[0] }), 1, "migration reruns must preserve existing users");
     const phoneIndex = indexes.find((index) => index.name === "phone_verified_unique");
     assert.equal(phoneIndex?.unique, true);
     assert.equal(phoneIndex?.partialFilterExpression?.phoneVerified, true);

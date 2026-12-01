@@ -107,7 +107,7 @@ DISPATCH_RADIUS_KM=50
 
 The base fee, per-kilometre rate, and dispatch radius are configurable. The backend calculates a mechanic's approximate order amount only when both the customer coordinates and a recent mechanic GPS location are available. The customer never receives that estimate, and no payment is charged automatically.
 
-Registration and login use a mobile number with country code and password. Authentication does not require OTP, Twilio, or any SMS configuration. No database migration is needed; existing user records and indexes are left unchanged.
+Registration and login use a mobile number with country code and password. Authentication does not require OTP, Twilio, or any SMS configuration. Render's pre-deploy command runs the safe auth-index migration described below; it changes indexes only and preserves existing user records.
 
 ##### Frontend (`frontend/.env.local`):
 ```env
@@ -209,7 +209,7 @@ Create a Blueprint deployment from the repository using `render.yaml`. When prom
 - `MONGO_URI`: the MongoDB Atlas connection string
 - `JWT_SECRET` and `JWT_REFRESH_SECRET`: separate, random secrets of at least 32 characters; production startup rejects missing or identical secrets
 
-Render supplies `PORT` automatically. The backend requires explicit `MONGO_URI`, JWT secrets, and an HTTPS `CLIENT_ORIGIN` in production. The Render release step runs an idempotent auth-index migration: it preserves email uniqueness for actual email strings, allows accounts without email, and keeps phone uniqueness scoped to verified numbers. It does not modify user documents. Authentication does not require an SMS provider. Existing accounts remain in place and can log in using their stored mobile number and password. Then verify `https://<your-api>.onrender.com/health` returns an `ok` status.
+Render supplies `PORT` automatically. The backend requires explicit `MONGO_URI`, JWT secrets, and an HTTPS `CLIENT_ORIGIN` in production. The `render.yaml` `preDeployCommand` runs after the build and before the new backend process starts. It connects through the service's `MONGO_URI` and idempotently replaces the overbroad optional-email index with one unique only for string email values, while retaining verified-phone uniqueness. It changes index metadata only and does not modify user documents. Render currently supports `preDeployCommand` for paid web services; confirm the existing service plan and actual Render service settings before deployment. A successful backend deployment alone does not prove that the command ran; verify the pre-deploy logs. The app trusts one proxy hop in production for correct client IP/rate-limit behavior. Authentication does not require an SMS provider. Existing accounts remain in place and can log in using their stored mobile number and password. Then verify `https://<your-api>.onrender.com/health` returns an `ok` status.
 
 ### 4. Connect and redeploy the frontend
 In Vercel, set `NEXT_PUBLIC_API_URL` to `https://<your-api>.onrender.com/api`, then redeploy. The frontend uses this API URL for both REST and Socket.IO connections.

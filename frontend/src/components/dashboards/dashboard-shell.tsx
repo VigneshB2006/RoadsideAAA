@@ -3,6 +3,7 @@ import type { LucideIcon } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { BrandMark } from "@/components/brand/brand-mark";
 import type { UserRole } from "@/types";
 
 type DashboardShellProps = {
@@ -46,13 +47,14 @@ export function DashboardShell({ title, subtitle, role, icon: Icon, ctaHref, cta
     <main className="dashboard-enter min-h-screen bg-background">
       <section className="border-b bg-card/55">
         <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-5 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
-          <div className="flex items-start gap-4">
-            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-primary text-white shadow-lg shadow-blue-500/20">
-              <Icon className="h-6 w-6" aria-hidden="true" />
-            </span>
+          <div className="flex items-start gap-3">
+            <BrandMark className="h-12 w-12" />
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="blue">{role}</Badge>
+                <span className="grid h-7 w-7 place-items-center rounded-md bg-blue-50 text-primary">
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                </span>
                 {user ? (
                   <span className="text-xs text-muted-foreground">
                     Logged in as <strong className="text-foreground">{user.name}</strong> ({user.email || user.phone})

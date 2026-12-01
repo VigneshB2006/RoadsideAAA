@@ -6,10 +6,12 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Car, FileCheck2, KeyRound, Lock, Phone, ShieldCheck, User, Wrench } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { BrandMark } from "@/components/brand/brand-mark";
 
 import { useRouter } from "next/navigation";
 import axios from "axios";
@@ -35,6 +37,7 @@ const registerSchema = z.object({
 
 type LoginForm = z.infer<typeof loginSchema>;
 type RegisterForm = z.infer<typeof registerSchema>;
+type AuthTab = "login" | "register" | "forgot";
 
 const dashboardForRole: Record<UserRole, string> = {
   customer: "/dashboard/customer",
@@ -49,6 +52,14 @@ export default function AuthPage() {
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [role, setRole] = React.useState<"customer" | "mechanic">("customer");
+  const [activeTab, setActiveTab] = React.useState<AuthTab>("login");
+
+  React.useEffect(() => {
+    const requestedTab = new URLSearchParams(window.location.search).get("tab");
+    if (requestedTab === "login" || requestedTab === "register" || requestedTab === "forgot") {
+      setActiveTab(requestedTab);
+    }
+  }, []);
 
   const loginForm = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
@@ -137,6 +148,10 @@ export default function AuthPage() {
     <main className="min-h-screen bg-background px-4 py-10 sm:px-6 lg:px-8">
       <div className="mx-auto grid max-w-6xl gap-8 lg:grid-cols-[0.92fr_1.08fr] lg:items-center">
         <section>
+          <Link href="/" className="mb-6 inline-flex items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary">
+            <BrandMark className="h-12 w-12" />
+            <span className="text-lg font-bold tracking-tight text-[#153b70]">Roadside AAA</span>
+          </Link>
           <Badge variant="blue">
             <ShieldCheck className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
             Secure Access
@@ -174,7 +189,14 @@ export default function AuthPage() {
             <CardDescription>Sign in or create an account using your mobile number and password.</CardDescription>
           </CardHeader>
           <CardContent>
-            <Tabs.Root defaultValue="login">
+            <Tabs.Root
+              value={activeTab}
+              onValueChange={(value) => {
+                if (value === "login" || value === "register" || value === "forgot") {
+                  setActiveTab(value);
+                }
+              }}
+            >
               <Tabs.List className="grid grid-cols-3 rounded-lg border bg-muted p-1">
                 {["login", "register", "forgot"].map((tab) => (
                   <Tabs.Trigger

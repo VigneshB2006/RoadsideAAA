@@ -28,13 +28,35 @@ function isDuplicateKeyError(error: unknown): error is {
   code: number;
   keyPattern?: Record<string, unknown>;
   keyValue?: Record<string, unknown>;
+  message?: string;
 } {
   return typeof error === "object" && error !== null && "code" in error && error.code === 11000;
 }
 
 function isDuplicatePhoneError(error: { keyPattern?: Record<string, unknown>; keyValue?: Record<string, unknown> }) {
-  const duplicateFields = error.keyPattern || error.keyValue;
-  return Boolean(duplicateFields && Object.prototype.hasOwnProperty.call(duplicateFields, "phone"));
+  return new Set([
+    ...Object.keys(error.keyPattern ?? {}),
+    ...Object.keys(error.keyValue ?? {}),
+  ]).has("phone");
+}
+
+function logDuplicateKeyConflict(error: {
+  code: number;
+  keyPattern?: Record<string, unknown>;
+  keyValue?: Record<string, unknown>;
+  message?: string;
+}) {
+  const indexName = error.message?.match(/\bindex:\s+([^\s]+)\s+dup key:/i)?.[1] ?? "unknown";
+  const keyFields = [...new Set([
+    ...Object.keys(error.keyPattern ?? {}),
+    ...Object.keys(error.keyValue ?? {}),
+  ])];
+
+  console.error("[auth.register] MongoDB duplicate-key conflict", {
+    code: error.code,
+    indexName,
+    keyFields,
+  });
 }
 
 export const register = asyncHandler(async (req, res) => {
@@ -64,6 +86,7 @@ export const register = asyncHandler(async (req, res) => {
     role,
   }).catch((error: unknown) => {
     if (isDuplicateKeyError(error)) {
+      logDuplicateKeyConflict(error);
       if (isDuplicatePhoneError(error)) {
         throw new ApiError(
           409,

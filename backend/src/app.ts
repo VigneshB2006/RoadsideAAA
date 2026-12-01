@@ -15,6 +15,7 @@ import { errorHandler, notFound } from "./middleware/error.middleware";
 
 export const app = express();
 
+app.set("trust proxy", env.NODE_ENV === "production" ? 1 : false);
 app.use(helmet());
 app.use(
   cors({

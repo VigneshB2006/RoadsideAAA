@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" fill="none">
+  <title>Original Roadside AAA mechanic illustration holding a wrench</title>
+  <defs>
+    <linearGradient id="shirt" x1="221" x2="437" y1="339" y2="610" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#60a5fa"/>
+      <stop offset="1" stop-color="#1d4ed8"/>
+    </linearGradient>
+    <linearGradient id="skin" x1="288" x2="401" y1="143" y2="330" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ffd7b5"/>
+      <stop offset="1" stop-color="#f3a978"/>
+    </linearGradient>
+  </defs>
+  <circle cx="337" cy="326" r="278" fill="#dbeafe"/>
+  <circle cx="337" cy="326" r="232" stroke="#bfdbfe" stroke-dasharray="5 11" stroke-width="2"/>
+  <path d="M65 545c91-45 161-43 224-8 64 36 141 31 251-31" stroke="#93c5fd" stroke-linecap="round" stroke-width="13"/>
+  <path d="M114 550c70-30 128-27 181 1 60 32 125 29 194-4" stroke="#fff" stroke-dasharray="4 17" stroke-linecap="round" stroke-width="4"/>
+
+  <path d="M199 465c7-79 51-125 116-137l54 1c79 7 128 55 139 137l11 114H185l14-115Z" fill="url(#shirt)" stroke="#17365e" stroke-linejoin="round" stroke-width="9"/>
+  <path d="m282 321 34 39 36-39 25 12-29 47h-66l-29-47 29-12Z" fill="#fff" stroke="#17365e" stroke-linejoin="round" stroke-width="7"/>
+  <path d="M313 371h39l17 208h-75l19-208Z" fill="#eff6ff" stroke="#17365e" stroke-linejoin="round" stroke-width="7"/>
+  <path d="M224 428c35 28 72 42 110 42 39 0 76-14 109-42" stroke="#17365e" stroke-linecap="round" stroke-width="8"/>
+  <path d="m222 474 65 21m163-21-66 21" stroke="#bfdbfe" stroke-linecap="round" stroke-width="8"/>
+  <circle cx="335" cy="461" r="6" fill="#fbbf24"/>
+  <circle cx="335" cy="500" r="6" fill="#fbbf24"/>
+  <circle cx="335" cy="539" r="6" fill="#fbbf24"/>
+
+  <path d="M244 344c-26 14-50 37-68 69l-41 74c-9 17-2 37 15 44 14 6 30 1 39-12l64-91 35-45-44-39Z" fill="url(#skin)" stroke="#17365e" stroke-linejoin="round" stroke-width="9"/>
+  <path d="m198 439 48 33-27 39-52-34 31-38Z" fill="#1d4ed8" stroke="#17365e" stroke-linejoin="round" stroke-width="8"/>
+  <path d="M421 337c23 13 42 35 53 64l24 58c7 17-1 35-18 41-15 5-31-3-37-18l-37-79-28-38 43-28Z" fill="url(#skin)" stroke="#17365e" stroke-linejoin="round" stroke-width="9"/>
+  <path d="m433 433 50-16 17 45-51 18-16-47Z" fill="#1d4ed8" stroke="#17365e" stroke-linejoin="round" stroke-width="8"/>
+
+  <path d="M282 267v58c0 25 20 45 45 45h17c25 0 45-20 45-45v-58h-107Z" fill="url(#skin)" stroke="#17365e" stroke-linejoin="round" stroke-width="8"/>
+  <path d="M267 204c0-57 30-88 78-88 53 0 83 32 83 88v43c0 58-38 98-82 98-43 0-79-41-79-98v-43Z" fill="url(#skin)" stroke="#17365e" stroke-width="9"/>
+  <path d="M270 218c-19-9-28 1-25 23 3 21 14 33 29 31m155-54c20-9 29 1 26 23-3 21-14 33-29 31" fill="url(#skin)" stroke="#17365e" stroke-width="8"/>
+  <path d="M285 228c10-8 21-8 31-1m48 0c10-7 21-7 31 1" stroke="#17365e" stroke-linecap="round" stroke-width="7"/>
+  <circle cx="302" cy="247" r="5" fill="#17365e"/>
+  <circle cx="378" cy="247" r="5" fill="#17365e"/>
+  <path d="M322 276c10 8 21 8 31 0" stroke="#b45335" stroke-linecap="round" stroke-width="6"/>
+  <path d="M311 294c18 20 44 20 62 0" stroke="#fff" stroke-linecap="round" stroke-width="9"/>
+  <path d="M252 207c-7-68 32-112 96-112 54 0 87 36 85 91l-26-16-36-16-58 10-42 30-19 13Z" fill="#153b70" stroke="#17365e" stroke-linejoin="round" stroke-width="9"/>
+  <path d="M253 198c34-32 84-52 150-47 18 2 34 7 48 14" stroke="#60a5fa" stroke-linecap="round" stroke-width="14"/>
+  <path d="M249 201c-2 21-1 39 4 54" stroke="#17365e" stroke-linecap="round" stroke-width="9"/>
+
+  <path d="M479 254 457 420" stroke="#17365e" stroke-linecap="round" stroke-width="30"/>
+  <path d="M479 254 457 420" stroke="#fbbf24" stroke-linecap="round" stroke-width="18"/>
+  <path d="M476 264c-22-10-36-32-34-57 2-29 26-51 55-51 8 0 16 2 23 5l-30 30 21 21 30-30c3 7 5 15 5 23 0 29-22 53-51 55l-19 4Z" fill="#fbbf24" stroke="#17365e" stroke-linejoin="round" stroke-width="10"/>
+  <path d="m455 401 3 19" stroke="#fff7ed" stroke-linecap="round" stroke-width="5"/>
+  <path d="M453 422c7-8 17-11 27-9l7 3-4 12-22 8c-6 2-12-2-12-8 0-2 2-4 4-6Z" fill="url(#skin)" stroke="#17365e" stroke-linejoin="round" stroke-width="7"/>
+  <path d="M142 174h29m-14-14v29m359 115h24m-12-12v24" stroke="#f59e0b" stroke-linecap="round" stroke-width="6"/>
+  <circle cx="500" cy="202" r="7" fill="#f59e0b"/>
+</svg>

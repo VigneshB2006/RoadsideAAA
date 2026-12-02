@@ -27,28 +27,45 @@ async function runBookingRuleTests() {
     registrationNumber: "KA01AB1234",
     problemCategory: "Engine problem" as const,
     faultDescription: "Engine stalls while idling",
-    customerPhone: "+919876543210",
     customerLocation: { address: "Main Road" },
   };
-  assert.equal(bookingSchema.safeParse({ body: newBookingBody }).success, true);
-  assert.equal(
-    bookingSchema.safeParse({ body: { ...newBookingBody, customerPhone: "+916123456789" } }).success,
-    true,
-  );
-  for (const customerPhone of [
-    "+915123456789",
-    "+91987654321",
-    "+9198765432101",
-    "+14155552671",
-  ]) {
-    assert.equal(
-      bookingSchema.safeParse({ body: { ...newBookingBody, customerPhone } }).success,
-      false,
-      `Booking must reject invalid Indian mobile number ${customerPhone}`,
-    );
+  const validBookingPhones = [
+    ["+919876543210", "+919876543210"],
+    ["+91 98765 43210", "+919876543210"],
+    ["+1 (415) 555-2671", "+14155552671"],
+    ["44 20 7946 0958", "442079460958"],
+    ["(020) 7946-0958", "02079460958"],
+  ];
+  for (const [formattedPhone, normalizedPhone] of validBookingPhones) {
+    const result = bookingSchema.safeParse({
+      body: { ...newBookingBody, customerPhone: formattedPhone },
+    });
+    assert.equal(result.success, true, `Booking must accept ${formattedPhone}`);
+    if (result.success) {
+      assert.equal(result.data.body.customerPhone, normalizedPhone);
+    }
   }
-  const { customerPhone: _customerPhone, ...bookingWithoutPhone } = newBookingBody;
-  assert.equal(bookingSchema.safeParse({ body: bookingWithoutPhone }).success, false);
+
+  for (const customerPhone of [
+    "+1 415 ABC 2671",
+    "+ (---)",
+    "123456",
+    "1234567890123456",
+    "44+20 7946 0958",
+    "1" + " ".repeat(24) + "234567",
+    "1 (415 555-2671",
+  ]) {
+    const result = bookingSchema.safeParse({
+      body: { ...newBookingBody, customerPhone },
+    });
+    assert.equal(result.success, false, `Booking must reject ${customerPhone}`);
+  }
+
+  assert.equal(
+    bookingSchema.safeParse({ body: { ...newBookingBody, customerPhone: "" } }).success,
+    false,
+    "Booking phone is required for new requests",
+  );
 
   const incompleteBooking = bookingSchema.safeParse({
     body: {

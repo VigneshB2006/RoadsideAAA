@@ -2,10 +2,43 @@ import { z } from "zod";
 
 const registrationRoleSchema = z.enum(["customer", "mechanic"]);
 const phoneNumberSchema = z.string().regex(/^\+[1-9]\d{7,14}$/, "Enter a valid phone number with country code");
-const bookingPhoneNumberSchema = z.string().regex(
-  /^\+91[6-9]\d{9}$/,
-  "Enter an Indian mobile number as +91 followed by 10 digits starting with 6, 7, 8, or 9",
-);
+const bookingPhoneValidationMessage =
+  "Enter 7 to 15 digits. A leading + is optional; spaces, hyphens, and parentheses are allowed.";
+
+function normalizeBookingPhoneNumber(phone: string) {
+  const formattedPhone = phone.trim();
+  if (
+    formattedPhone.length === 0 ||
+    formattedPhone.length > 30 ||
+    !/^\+?[0-9 \t()-]+$/.test(formattedPhone)
+  ) {
+    return null;
+  }
+
+  let insideParentheses = false;
+  for (const character of formattedPhone) {
+    if (character === "(") {
+      if (insideParentheses) return null;
+      insideParentheses = true;
+    } else if (character === ")") {
+      if (!insideParentheses) return null;
+      insideParentheses = false;
+    }
+  }
+  if (insideParentheses) return null;
+
+  const normalizedPhone = formattedPhone.replace(/[ \t()-]/g, "");
+  return /^\+?\d{7,15}$/.test(normalizedPhone) ? normalizedPhone : null;
+}
+
+const bookingPhoneNumberSchema = z.string().transform((phone, context) => {
+  const normalizedPhone = normalizeBookingPhoneNumber(phone);
+  if (normalizedPhone === null) {
+    context.addIssue({ code: "custom", message: bookingPhoneValidationMessage });
+    return z.NEVER;
+  }
+  return normalizedPhone;
+});
 
 export const registerSchema = z.object({
   body: z.object({

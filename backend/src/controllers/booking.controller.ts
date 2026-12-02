@@ -6,7 +6,6 @@ import { Invoice } from "../models/Invoice";
 import { Mechanic } from "../models/Mechanic";
 import { Notification } from "../models/Notification";
 import { Service } from "../models/Service";
-import { User } from "../models/User";
 import { Vehicle } from "../models/Vehicle";
 import { emitBookingStatusUpdate, emitNewBooking } from "../socket";
 import { env } from "../config/env";
@@ -46,8 +45,6 @@ export const createBooking = asyncHandler(async (req, res) => {
     throw new ApiError(404, "Vehicle not found for this customer");
   }
 
-  const customer = await User.findById(req.user?.id).select("phone");
-  if (!customer) throw new ApiError(404, "Customer account not found");
   const serviceType = req.body.problemCategory || req.body.serviceType || service?.name;
   if (!serviceType) throw new ApiError(400, "A problem category is required");
   const createdAt = new Date();
@@ -64,7 +61,7 @@ export const createBooking = asyncHandler(async (req, res) => {
     registrationNumber: req.body.registrationNumber || vehicle?.registrationNumber,
     problemCategory: req.body.problemCategory || serviceType,
     faultDescription: req.body.faultDescription || req.body.notes || serviceType,
-    customerPhone: req.body.customerPhone || customer.phone,
+    customerPhone: req.body.customerPhone,
     customerLocation: {
       ...(req.body.customerLocation.coordinates ? { type: "Point" } : {}),
       coordinates: req.body.customerLocation.coordinates,

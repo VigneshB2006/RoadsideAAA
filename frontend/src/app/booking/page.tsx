@@ -23,7 +23,33 @@ const problemCategories = [
 ];
 
 const bookingPhoneValidationMessage =
-  "Enter an Indian mobile number as +91 followed by 10 digits, starting with 6, 7, 8, or 9.";
+  "Enter 7 to 15 digits. A leading + is optional; spaces, hyphens, and parentheses are allowed.";
+
+function normalizeBookingPhone(phone: string) {
+  const formattedPhone = phone.trim();
+  if (
+    formattedPhone.length === 0 ||
+    formattedPhone.length > 30 ||
+    !/^\+?[0-9 \t()-]+$/.test(formattedPhone)
+  ) {
+    return null;
+  }
+
+  let insideParentheses = false;
+  for (const character of formattedPhone) {
+    if (character === "(") {
+      if (insideParentheses) return null;
+      insideParentheses = true;
+    } else if (character === ")") {
+      if (!insideParentheses) return null;
+      insideParentheses = false;
+    }
+  }
+  if (insideParentheses) return null;
+
+  const normalizedPhone = formattedPhone.replace(/[ \t()-]/g, "");
+  return /^\+?\d{7,15}$/.test(normalizedPhone) ? normalizedPhone : null;
+}
 
 type CreatedBooking = {
   id: string;
@@ -48,6 +74,7 @@ export default function BookingPage() {
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [createdBooking, setCreatedBooking] = React.useState<CreatedBooking | null>(null);
+  const customerPhoneInput = React.useRef<HTMLInputElement>(null);
 
   const requestLocation = () => {
     setLocationMessage("");
@@ -78,6 +105,19 @@ export default function BookingPage() {
     setSubmitError(null);
     setIsSubmitting(true);
 
+    const normalizedCustomerPhone = normalizeBookingPhone(customerPhone);
+    if (!normalizedCustomerPhone) {
+      const input = customerPhoneInput.current;
+      if (input) {
+        input.setCustomValidity(
+          customerPhone.trim() ? bookingPhoneValidationMessage : "Enter a contact phone number.",
+        );
+        input.reportValidity();
+      }
+      setIsSubmitting(false);
+      return;
+    }
+
     const lat = latitude.trim() ? Number(latitude) : null;
     const lng = longitude.trim() ? Number(longitude) : null;
     if ((lat === null) !== (lng === null) || (lat !== null && (!Number.isFinite(lat) || Math.abs(lat) > 90)) ||
@@ -95,7 +135,7 @@ export default function BookingPage() {
         problemCategory,
         serviceType: problemCategory,
         faultDescription: faultDescription.trim(),
-        customerPhone: customerPhone.trim(),
+        customerPhone: normalizedCustomerPhone,
         customerLocation: {
           address: locationAddress.trim(),
           ...(lat !== null && lng !== null ? { coordinates: [lng, lat] } : {}),
@@ -207,20 +247,25 @@ export default function BookingPage() {
                   <input
                     required
                     type="tel"
-                    pattern="\\+91[6-9][0-9]{9}"
+                    maxLength={30}
                     title={bookingPhoneValidationMessage}
                     aria-describedby="booking-phone-help"
+                    ref={customerPhoneInput}
                     value={customerPhone}
-                    onInvalid={(event) => event.currentTarget.setCustomValidity(bookingPhoneValidationMessage)}
+                    onInvalid={(event) => event.currentTarget.setCustomValidity(
+                      event.currentTarget.value.trim()
+                        ? bookingPhoneValidationMessage
+                        : "Enter a contact phone number.",
+                    )}
                     onChange={(event) => {
                       event.currentTarget.setCustomValidity("");
                       setCustomerPhone(event.target.value);
                     }}
-                    placeholder="+919876543210"
+                    placeholder="+44 20 7946 0958"
                     className="h-11 w-full rounded-lg border bg-white px-3 font-normal"
                   />
                   <p id="booking-phone-help" className="text-xs font-normal text-muted-foreground">
-                    {bookingPhoneValidationMessage}
+                    {bookingPhoneValidationMessage} Example: +44 20 7946 0958 or 1-415-555-2671.
                   </p>
                 </label>
               </div>

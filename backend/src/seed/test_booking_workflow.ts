@@ -6,6 +6,8 @@ import { io as createClient, type Socket } from "socket.io-client";
 const REQUIRED_TEST_DATABASE = "roadside-aaa-booking-test";
 const TEST_COORDINATES: [number, number] = [77.6, 12.9];
 const TEST_FINAL_AMOUNT = 1234.5;
+const TEST_BOOKING_PHONE_FORMATTED = "+44 (20) 7946-0958";
+const TEST_BOOKING_PHONE_NORMALIZED = "+442079460958";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -186,7 +188,7 @@ async function runBookingWorkflowTests() {
       registrationNumber: `TEST${uniqueSuffix.slice(-8)}`,
       problemCategory: "Other",
       faultDescription: "Integration test fault description",
-      customerPhone: customer.phone,
+      customerPhone: TEST_BOOKING_PHONE_FORMATTED,
       customerLocation: {
         address: "Booking workflow test location",
         coordinates: [TEST_COORDINATES[0] + 0.001, TEST_COORDINATES[1]],
@@ -385,6 +387,8 @@ async function runBookingWorkflowTests() {
 
     const storedBooking = await Booking.findById(bookingId);
     assert.equal(storedBooking?.finalServiceAmount, TEST_FINAL_AMOUNT);
+    assert.equal(storedBooking?.customerPhone, TEST_BOOKING_PHONE_NORMALIZED);
+    assert.notEqual(storedBooking?.customerPhone, customer.phone);
     assert.deepEqual(
       storedBooking?.statusHistory.slice(-2).map((entry) => entry.status),
       ["Work completed", "Booking completed"],

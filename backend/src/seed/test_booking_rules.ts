@@ -21,18 +21,34 @@ async function runBookingRuleTests() {
   assert.equal(manualLocationBooking.customerLocation?.coordinates, undefined);
   assert.equal(manualLocationBooking.estimate, undefined);
 
-  const newBooking = bookingSchema.safeParse({
-    body: {
-      vehicleType: "car",
-      vehicleName: "City",
-      registrationNumber: "KA01AB1234",
-      problemCategory: "Engine problem",
-      faultDescription: "Engine stalls while idling",
-      customerPhone: "+919876543210",
-      customerLocation: { address: "Main Road" },
-    },
-  });
-  assert.equal(newBooking.success, true);
+  const newBookingBody = {
+    vehicleType: "car" as const,
+    vehicleName: "City",
+    registrationNumber: "KA01AB1234",
+    problemCategory: "Engine problem" as const,
+    faultDescription: "Engine stalls while idling",
+    customerPhone: "+919876543210",
+    customerLocation: { address: "Main Road" },
+  };
+  assert.equal(bookingSchema.safeParse({ body: newBookingBody }).success, true);
+  assert.equal(
+    bookingSchema.safeParse({ body: { ...newBookingBody, customerPhone: "+916123456789" } }).success,
+    true,
+  );
+  for (const customerPhone of [
+    "+915123456789",
+    "+91987654321",
+    "+9198765432101",
+    "+14155552671",
+  ]) {
+    assert.equal(
+      bookingSchema.safeParse({ body: { ...newBookingBody, customerPhone } }).success,
+      false,
+      `Booking must reject invalid Indian mobile number ${customerPhone}`,
+    );
+  }
+  const { customerPhone: _customerPhone, ...bookingWithoutPhone } = newBookingBody;
+  assert.equal(bookingSchema.safeParse({ body: bookingWithoutPhone }).success, false);
 
   const incompleteBooking = bookingSchema.safeParse({
     body: {

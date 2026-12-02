@@ -10,7 +10,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/api";
-import { useAuth } from "@/lib/auth-context";
 
 const problemCategories = [
   "Vehicle breakdown",
@@ -23,6 +22,9 @@ const problemCategories = [
   "Other",
 ];
 
+const bookingPhoneValidationMessage =
+  "Enter an Indian mobile number as +91 followed by 10 digits, starting with 6, 7, 8, or 9.";
+
 type CreatedBooking = {
   id: string;
   code: string;
@@ -32,7 +34,6 @@ type CreatedBooking = {
 
 export default function BookingPage() {
   const router = useRouter();
-  const { user } = useAuth();
   const [vehicleType, setVehicleType] = React.useState("car");
   const [vehicleName, setVehicleName] = React.useState("");
   const [registrationNumber, setRegistrationNumber] = React.useState("");
@@ -47,10 +48,6 @@ export default function BookingPage() {
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [createdBooking, setCreatedBooking] = React.useState<CreatedBooking | null>(null);
-
-  React.useEffect(() => {
-    if (user?.phone) setCustomerPhone(user.phone);
-  }, [user?.phone]);
 
   const requestLocation = () => {
     setLocationMessage("");
@@ -207,7 +204,24 @@ export default function BookingPage() {
                 </label>
                 <label className="space-y-1.5 text-sm font-medium sm:col-span-2">
                   Customer phone number
-                  <input required type="tel" pattern="\\+[1-9][0-9]{7,14}" title="Use international format, for example +919876543210" value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} className="h-11 w-full rounded-lg border bg-white px-3 font-normal" />
+                  <input
+                    required
+                    type="tel"
+                    pattern="\\+91[6-9][0-9]{9}"
+                    title={bookingPhoneValidationMessage}
+                    aria-describedby="booking-phone-help"
+                    value={customerPhone}
+                    onInvalid={(event) => event.currentTarget.setCustomValidity(bookingPhoneValidationMessage)}
+                    onChange={(event) => {
+                      event.currentTarget.setCustomValidity("");
+                      setCustomerPhone(event.target.value);
+                    }}
+                    placeholder="+919876543210"
+                    className="h-11 w-full rounded-lg border bg-white px-3 font-normal"
+                  />
+                  <p id="booking-phone-help" className="text-xs font-normal text-muted-foreground">
+                    {bookingPhoneValidationMessage}
+                  </p>
                 </label>
               </div>
 

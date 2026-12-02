@@ -2,6 +2,10 @@ import { z } from "zod";
 
 const registrationRoleSchema = z.enum(["customer", "mechanic"]);
 const phoneNumberSchema = z.string().regex(/^\+[1-9]\d{7,14}$/, "Enter a valid phone number with country code");
+const bookingPhoneNumberSchema = z.string().regex(
+  /^\+91[6-9]\d{9}$/,
+  "Enter an Indian mobile number as +91 followed by 10 digits starting with 6, 7, 8, or 9",
+);
 
 export const registerSchema = z.object({
   body: z.object({
@@ -57,7 +61,7 @@ export const bookingSchema = z.object({
       "Other",
     ]).optional(),
     faultDescription: z.string().trim().min(3).max(1000).optional(),
-    customerPhone: phoneNumberSchema.optional(),
+    customerPhone: bookingPhoneNumberSchema.optional(),
     customerLocation: z.object({
       address: z.string().trim().min(2).max(300),
       coordinates: z.tuple([
@@ -71,6 +75,7 @@ export const bookingSchema = z.object({
     const hasVehicleDetails = Boolean(body.vehicleType && body.vehicleName && body.registrationNumber);
     return (isLegacyRequest || Boolean(body.vehicleId || hasVehicleDetails)) &&
       Boolean(body.problemCategory || body.serviceType || body.serviceId) &&
+      (isLegacyRequest || Boolean(body.customerPhone)) &&
       (isLegacyRequest || Boolean(body.faultDescription));
   }, {
     message: "Provide vehicle details, a problem category, and a fault description",
